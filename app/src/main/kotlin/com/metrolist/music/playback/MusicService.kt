@@ -188,6 +188,7 @@ import com.metrolist.music.constants.ShufflePlaylistFirstKey
 import com.metrolist.music.constants.SimilarContent
 import com.metrolist.music.constants.SkipSilenceInstantKey
 import com.metrolist.music.constants.SkipSilenceKey
+import com.metrolist.music.constants.SponsorBlockEnabledKey
 import com.metrolist.music.constants.StopMusicOnTaskClearKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.Event
@@ -2703,6 +2704,31 @@ class MusicService :
         }
     }
 
+    private var sponsorBlockJob: Job? = null
+
+    private fun startSponsorBlockWatcher(mediaId: String): Job =
+        scope.launch {
+            val enabled = dataStore.data.map { it[SponsorBlockEnabledKey] ?: false }.first()
+            if (!enabled) return@launch
+
+            val segments = withContext(Dispatchers.IO) {
+                SponsorBlockClient.getSkipSegments(mediaId)
+            }
+            if (segments.isEmpty()) return@launch
+
+            while (isActive && player.currentMediaItem?.mediaId == mediaId) {
+                if (player.isPlaying) {
+                    val pos = player.currentPosition
+                    val match = segments.firstOrNull { pos >= it.startMs && pos < it.endMs - 250L }
+                    if (match != null) {
+                        Timber.tag("SponsorBlock").d("Skipping ${match.category} (${match.startMs}ms -> ${match.endMs}ms)")
+                        player.seekTo(match.endMs)
+                    }
+                }
+                delay(500L)
+            }
+        }
+
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
@@ -2722,6 +2748,8 @@ class MusicService :
         initialBufferRecoveryAttemptedMediaId = null
         retryJob?.cancel()
         retryJob = null
+        sponsorBlockJob?.cancel()
+        sponsorBlockJob = mediaItem?.mediaId?.let { startSponsorBlockWatcher(it) }
         updateInitialBufferRecovery(player.playbackState)
 
         previousEpisodeId?.let { episodeId ->

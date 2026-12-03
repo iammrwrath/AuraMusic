@@ -89,7 +89,9 @@ class App :
         }
 
         // Plant logging before extraction services initialize.
-        Timber.plant(Timber.DebugTree())
+        if (BuildConfig.DEBUG) {
+            Timber.plant(Timber.DebugTree())
+        }
         Timber.plant(FlightRecorder.tree)
         InnerTubeXPlayer.initialize(this)
 

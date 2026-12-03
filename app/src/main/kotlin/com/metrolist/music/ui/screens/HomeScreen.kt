@@ -1362,13 +1362,6 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
-                item(key = "quick_navigation_bar") {
-                    QuickNavigationBar(
-                        navController = navController,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
-                    )
-                }
-
                 item(key = "chips_row") {
                     ChipsRow(
                         chips = homePage?.chips?.map { it to it.title } ?: emptyList(),

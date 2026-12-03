@@ -22,13 +22,17 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     private var channelCount = 0
     private var encoding = C.ENCODING_INVALID
     private var isActive = false
+    @Volatile
     private var equalizerEnabled = false
 
     private var buffer: ByteBuffer = EMPTY_BUFFER
     private var outputBuffer: ByteBuffer = EMPTY_BUFFER
     private var inputEnded = false
 
+    @Volatile
     private var filters: List<BiquadFilter> = emptyList()
+
+    @Volatile
     private var preampGain: Double = 1.0  // Linear preamp gain multiplier
     private var pendingProfile: ParametricEQ? = null
 
@@ -55,9 +59,6 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
 
         createFilters(parametricEQ.bands)
         equalizerEnabled = true
-
-        // Reset filter states to ensure clean transition
-        filters.forEach { it.reset() }
 
         Timber.tag(TAG)
             .d("Applied EQ profile with ${filters.size} bands and ${parametricEQ.preamp} dB preamp")

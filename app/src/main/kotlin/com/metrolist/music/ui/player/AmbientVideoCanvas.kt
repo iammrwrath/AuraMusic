@@ -76,6 +76,11 @@ fun AmbientVideoCanvas(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val sharedOkHttpClient = remember(YouTube.proxy) {
+        OkHttpClient.Builder()
+            .proxy(YouTube.proxy)
+            .build()
+    }
 
     val isOnWifi = remember(context) { isWifiConnected(context) }
     val canStreamVideo = !proceduralOnly && (!wifiOnly || isOnWifi) && mediaId != null
@@ -83,8 +88,16 @@ fun AmbientVideoCanvas(
     var ambientExoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
     var isVideoReady by remember { mutableStateOf(false) }
 
-    // Manage dedicated ambient muted ExoPlayer instance
-    DisposableEffect(context) {
+    val shouldAllocatePlayer = !proceduralOnly && (!wifiOnly || isOnWifi)
+
+    // Manage dedicated ambient muted ExoPlayer instance only when video streaming is enabled
+    DisposableEffect(context, shouldAllocatePlayer) {
+        if (!shouldAllocatePlayer) {
+            ambientExoPlayer = null
+            isVideoReady = false
+            return@DisposableEffect onDispose {}
+        }
+
         val renderersFactory = DefaultRenderersFactory(context.applicationContext)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
@@ -104,10 +117,8 @@ fun AmbientVideoCanvas(
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
                     isVideoReady = true
-                } else if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING) {
-                    if (playbackState == Player.STATE_IDLE) {
-                        isVideoReady = false
-                    }
+                } else if (playbackState == Player.STATE_IDLE) {
+                    isVideoReady = false
                 }
             }
         }
@@ -148,10 +159,7 @@ fun AmbientVideoCanvas(
         val videoUrl = streamData?.videoUrl
         Timber.tag("AmbientVideoCanvas").d("Resolved stream for mediaId: $mediaId, videoUrl exists: ${videoUrl != null}")
         if (videoUrl != null && ambientExoPlayer != null) {
-            val okHttpClient = OkHttpClient.Builder()
-                .proxy(YouTube.proxy)
-                .build()
-
+            val okHttpClient = sharedOkHttpClient
             val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
                 .setUserAgent("com.google.android.youtube")
                 .setDefaultRequestProperties(streamData.streamHeaders)
@@ -172,12 +180,14 @@ fun AmbientVideoCanvas(
     Box(
         modifier = modifier.fillMaxSize(),
     ) {
-        // Base layer: Procedural generative motion art (always active as underlying ambiance / fallback)
-        GenerativeMotionCanvas(
-            colors = gradientColors,
-            isPlaying = isPlaying,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Base layer: Procedural generative motion art (paused/skipped when video occludes it)
+        if (!(canStreamVideo && isVideoReady)) {
+            GenerativeMotionCanvas(
+                colors = gradientColors,
+                isPlaying = isPlaying,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Video Canvas layer (Fades in seamlessly when video frame decodes)
         AnimatedVisibility(

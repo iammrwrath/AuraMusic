@@ -1200,8 +1200,14 @@ fun BottomSheetPlayer(
                         }
                     }
 
+                    val showQualityBadge = currentFormat?.let { fmt ->
+                        val m = fmt.mimeType.lowercase()
+                        val c = fmt.codecs.lowercase()
+                        m.contains("flac") || c.contains("flac") || fmt.bitrate >= 256000
+                    } == true
+
                     AnimatedVisibility(
-                        visible = currentFormat != null,
+                        visible = showQualityBadge,
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
@@ -1293,66 +1299,29 @@ fun BottomSheetPlayer(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AnimatedContent(targetState = showInlineLyrics, label = "ShareButton") { showLyrics ->
-                            if (showLyrics) {
-                                FilledIconButton(
-                                    onClick = { isFullScreen = !isFullScreen },
-                                    shape = if (isNothing) CircleShape else shareShape,
-                                    colors =
-                                        IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                            contentColor = if (isNothing) Color.White else iconButtonColor,
-                                        ),
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .then(
-                                            if (isNothing) Modifier.border(
-                                                BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                                CircleShape,
-                                            ) else Modifier
-                                        ),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.fullscreen),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            } else {
-                                FilledIconButton(
-                                    onClick = {
-                                        val intent =
-                                            Intent().apply {
-                                                action = Intent.ACTION_SEND
-                                                type = "text/plain"
-                                                putExtra(
-                                                    Intent.EXTRA_TEXT,
-                                                    "https://music.youtube.com/watch?v=${mediaMetadata.id}",
-                                                )
-                                            }
-                                        context.startActivity(Intent.createChooser(intent, null))
-                                    },
-                                    shape = if (isNothing) CircleShape else shareShape,
-                                    colors =
-                                        IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                            contentColor = if (isNothing) Color.White else iconButtonColor,
-                                        ),
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .then(
-                                            if (isNothing) Modifier.border(
-                                                BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                                CircleShape,
-                                            ) else Modifier
-                                        ),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.share),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
+                        if (showInlineLyrics) {
+                            FilledIconButton(
+                                onClick = { isFullScreen = !isFullScreen },
+                                shape = if (isNothing) CircleShape else shareShape,
+                                colors =
+                                    IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
+                                        contentColor = if (isNothing) Color.White else iconButtonColor,
+                                    ),
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .then(
+                                        if (isNothing) Modifier.border(
+                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            CircleShape,
+                                        ) else Modifier
+                                    ),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.fullscreen),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
                             }
                         }
 

@@ -136,6 +136,9 @@ val PersistentShuffleAcrossQueuesKey = booleanPreferencesKey("persistentShuffleA
 val RememberShuffleAndRepeatKey = booleanPreferencesKey("rememberShuffleAndRepeat")
 val ShuffleModeKey = booleanPreferencesKey("shuffleMode")
 val SkipSilenceKey = booleanPreferencesKey("skipSilence")
+val SponsorBlockEnabledKey = booleanPreferencesKey("sponsorBlockEnabled")
+val ListenBrainzEnabledKey = booleanPreferencesKey("listenBrainzEnabled")
+val ListenBrainzTokenKey = stringPreferencesKey("listenBrainzToken")
 val SkipSilenceInstantKey = booleanPreferencesKey("skipSilenceInstant")
 val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 

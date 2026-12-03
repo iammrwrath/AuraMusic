@@ -87,7 +87,7 @@ constructor(
     val database: MusicDatabase,
     val downloadUtil: DownloadUtil,
 ) : MediaLibrarySession.Callback {
-    private val scope = CoroutineScope(Dispatchers.Main) + Job()
+    private val scope = CoroutineScope(Dispatchers.Main) + kotlinx.coroutines.SupervisorJob()
     private val searchCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Song>>>()
     private val youtubeBrowseCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<MediaItem>>>()
     lateinit var service: MusicService

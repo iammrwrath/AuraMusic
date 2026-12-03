@@ -25,6 +25,7 @@ class ScrobbleManager(
     private var songStartedAt: Long = 0L
     private var songStarted = false
     var useNowPlaying = true
+    var listenBrainzToken: String = ""
 
     fun destroy() {
         scrobbleJob?.cancel()
@@ -107,25 +108,46 @@ class ScrobbleManager(
     }
 
     private fun scrobbleSong(metadata: MediaMetadata) {
+        val artist = metadata.artists.joinToString { it.name }
         scope.launch {
             LastFM.scrobble(
-                artist = metadata.artists.joinToString { it.name },
+                artist = artist,
                 track = metadata.title,
                 duration = metadata.duration,
                 timestamp = songStartedAt,
                 album = metadata.album?.title,
             )
+            if (listenBrainzToken.isNotBlank()) {
+                ListenBrainzClient.submitListen(
+                    token = listenBrainzToken,
+                    artist = artist,
+                    track = metadata.title,
+                    album = metadata.album?.title,
+                    durationSeconds = metadata.duration,
+                    timestampSeconds = songStartedAt,
+                )
+            }
         }
     }
 
     private fun updateNowPlaying(metadata: MediaMetadata) {
+        val artist = metadata.artists.joinToString { it.name }
         scope.launch {
             LastFM.updateNowPlaying(
-                artist = metadata.artists.joinToString { it.name },
+                artist = artist,
                 track = metadata.title,
                 album = metadata.album?.title,
                 duration = metadata.duration
             )
+            if (listenBrainzToken.isNotBlank()) {
+                ListenBrainzClient.submitNowPlaying(
+                    token = listenBrainzToken,
+                    artist = artist,
+                    track = metadata.title,
+                    album = metadata.album?.title,
+                    durationSeconds = metadata.duration,
+                )
+            }
         }
     }
 

@@ -182,4 +182,107 @@ object PlaylistImporter {
             Result.failure(e)
         }
     }
+
+    /**
+     * Imports a Spotify / Apple Music / Exportify CSV playlist file.
+     * Supports standard columns: "Track Name" / "Title" and "Artist Name(s)" / "Artist".
+     */
+    suspend fun importCSV(
+        context: Context,
+        uri: Uri,
+        database: MusicDatabase,
+    ): Result<Pair<String, Int>> = withContext(Dispatchers.IO) {
+        try {
+            var playlistTitle = "Imported CSV Playlist"
+            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex != -1 && cursor.moveToFirst()) {
+                    val rawName = cursor.getString(nameIndex)
+                    if (!rawName.isNullOrBlank()) {
+                        playlistTitle = rawName.substringBeforeLast(".")
+                    }
+                }
+            }
+
+            val entries = mutableListOf<ParsedEntry>()
+            context.contentResolver.openInputStream(uri)?.use { inputStream ->
+                val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8))
+                val headerLine = reader.readLine() ?: return@use
+                val headers = parseCsvRow(headerLine).map { it.trim().lowercase() }
+                val titleIdx = headers.indexOfFirst { it.contains("track name") || it == "title" || it == "name" }.coerceAtLeast(0)
+                val artistIdx = headers.indexOfFirst { it.contains("artist") }
+
+                reader.forEachLine { line ->
+                    if (line.isBlank()) return@forEachLine
+                    val cols = parseCsvRow(line)
+                    val title = cols.getOrNull(titleIdx)?.trim().orEmpty()
+                    val artist = if (artistIdx >= 0) cols.getOrNull(artistIdx)?.trim() else null
+                    if (title.isNotBlank()) {
+                        entries.add(ParsedEntry(title = title, artist = artist))
+                    }
+                }
+            }
+
+            if (entries.isEmpty()) {
+                return@withContext Result.failure(Exception("No tracks found in CSV file"))
+            }
+
+            val matchedSongIds = mutableListOf<String>()
+            for (entry in entries) {
+                val query = listOfNotNull(entry.artist, entry.title).joinToString(" - ")
+                val searchResult = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                val firstSong = searchResult?.items?.filterIsInstance<SongItem>()?.firstOrNull()
+                if (firstSong != null) {
+                    database.query { insert(firstSong.toMediaMetadata()) }
+                    matchedSongIds.add(firstSong.id)
+                }
+            }
+
+            if (matchedSongIds.isEmpty()) {
+                return@withContext Result.failure(Exception("Could not match any tracks from CSV"))
+            }
+
+            val newPlaylist = PlaylistEntity(
+                name = playlistTitle,
+                browseId = null,
+                bookmarkedAt = LocalDateTime.now(),
+                isEditable = true,
+            )
+
+            database.query {
+                insert(newPlaylist)
+                matchedSongIds.forEachIndexed { index, songId ->
+                    insert(
+                        PlaylistSongMap(
+                            songId = songId,
+                            playlistId = newPlaylist.id,
+                            position = index,
+                        )
+                    )
+                }
+            }
+
+            Result.success(Pair(playlistTitle, matchedSongIds.size))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun parseCsvRow(line: String): List<String> {
+        val result = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        for (ch in line) {
+            when {
+                ch == '"' -> inQuotes = !inQuotes
+                ch == ',' && !inQuotes -> {
+                    result.add(current.toString())
+                    current.clear()
+                }
+                else -> current.append(ch)
+            }
+        }
+        result.add(current.toString())
+        return result
+    }
 }

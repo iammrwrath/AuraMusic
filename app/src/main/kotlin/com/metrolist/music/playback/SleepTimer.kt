@@ -25,6 +25,7 @@ class SleepTimer(
 ) : Player.Listener {
     private companion object {
         private const val TIMER_TICK_MS = 1000L
+        private const val FADE_TICK_MS = 100L
         private const val FADE_OUT_WINDOW_MS = 60_000L
     }
 
@@ -67,7 +68,7 @@ class SleepTimer(
                     scope.launch {
                         while (this@SleepTimer.isActive) {
                             updateVolumeMultiplierForCurrentSong()
-                            delay(TIMER_TICK_MS)
+                            delay(FADE_TICK_MS)
                         }
                     }
             }
@@ -99,7 +100,8 @@ class SleepTimer(
                             updateVolumeMultiplierForCurrentSong()
                         }
 
-                        delay(TIMER_TICK_MS)
+                        val tickMs = if (fadeOutEnabled) FADE_TICK_MS else TIMER_TICK_MS
+                        delay(tickMs)
                     }
                 }
         }

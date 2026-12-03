@@ -167,6 +167,8 @@
     <string name="skip_silence_desc">Fast-forward through silent parts of songs</string>
     <string name="skip_silence_instant">Instantly skip silence</string>
     <string name="skip_silence_instant_desc">Jump ahead during silent moments instead of speeding up playback</string>
+    <string name="sponsor_block">Skip non-music segments</string>
+    <string name="sponsor_block_desc">Automatically skip intros, outros, and sponsor segments via SponsorBlock</string>
 
     <string name="advanced_login">Log in with token</string>
     <string name="token_hidden">Tap to show token</string>
