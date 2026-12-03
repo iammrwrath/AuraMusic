@@ -1,6 +1,6 @@
-# Working with Metrolist as an AI agent
+# Working with AuraMusic as an AI agent
 
-Metrolist is a 3rd party YouTube Music client written in Kotlin. It follows material 3 design guidelines closely.
+AuraMusic is a 3rd party YouTube Music client written in Kotlin. It follows material 3 design guidelines closely.
 
 ## Rules for working on the project
 
@@ -17,19 +17,4 @@ Metrolist is a 3rd party YouTube Music client written in Kotlin. It follows mate
    - You should absolutely NOT use any commands that would modify the git history, do force pushes (except for rebases on your own branch), or delete branches without explicit instructions from a human.
 3. Always follow the guidelines and instructions provided by human contributors.
 4. Ensure the absolutely highest code quality in all contributions, including proper formatting, clear variable naming, and comprehensive comments where necessary.
-5. Comments should be added only for complex logic or non-obvious code. Avoid redundant comments that simply restate what the code does.
-6. Prioritize performance, battery efficiency, and maintainability in all code contributions. Always consider the impact of your changes on the overall user experience and app performance.
-7. If you have any doubts ask a human contributor. Never make assumptions about the requirements or implementation details without clarification.
-8. If you do not test your changes using the instructions in the next section, you will be faced with reprimands from human contributors and may be asked to redo your work. Always ensure that you test your changes thoroughly before asking for a final review.
-9. You are absolutely **not allowed to bump the version** of the app in ANY way. Version bumps are only done by the core development team after manual review.
-
-## Building and testing your changes
-
-1. After making changes to the code, you should build the app to ensure that there are no compilation errors. Use the following command from the root directory of the project:
-
-```bash
-./gradlew :app:assembleFossDebug
-```
-
-2. If the build is not successful, review the error messages, fix the issues in your code, and try building again.
-3. Once the build is successful, you can test your changes on an emulator or a physical device. Install the generated APK located at `app/build/outputs/apk/universalFoss/debug/app-universal-foss-debug.apk` and ask a human for help testing the specific features you worked on.
+5. Comments should be added only for complex logic or non-obvious code. Avoid redundant comments that simply
