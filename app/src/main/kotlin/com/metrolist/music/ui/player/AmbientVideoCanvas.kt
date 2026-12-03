@@ -115,9 +115,7 @@ fun AmbientVideoCanvas(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    isVideoReady = true
-                } else if (playbackState == Player.STATE_IDLE) {
+                if (playbackState == Player.STATE_IDLE) {
                     isVideoReady = false
                 }
             }
@@ -180,22 +178,8 @@ fun AmbientVideoCanvas(
     Box(
         modifier = modifier.fillMaxSize(),
     ) {
-        // Base layer: Procedural generative motion art (paused/skipped when video occludes it)
-        if (!(canStreamVideo && isVideoReady)) {
-            GenerativeMotionCanvas(
-                colors = gradientColors,
-                isPlaying = isPlaying,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        // Video Canvas layer (Fades in seamlessly when video frame decodes)
-        AnimatedVisibility(
-            visible = canStreamVideo && isVideoReady,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        // Video Canvas layer: keep PlayerView mounted when streaming is enabled so ExoPlayer has a surface before prepare()
+        if (canStreamVideo) {
             ambientExoPlayer?.let { player ->
                 AndroidView(
                     factory = { ctx ->
@@ -223,6 +207,20 @@ fun AmbientVideoCanvas(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+
+        // Procedural generative motion art on top until the first video frame is rendered
+        AnimatedVisibility(
+            visible = !(canStreamVideo && isVideoReady),
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            GenerativeMotionCanvas(
+                colors = gradientColors,
+                isPlaying = isPlaying,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         // Overlay scrim: Smooth top & bottom vignette for text contrast (only when showScrim is true)
