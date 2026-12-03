@@ -33,10 +33,10 @@ import kotlin.math.sin
 private const val AURORA_AGSL_SHADER = """
     uniform float2 iResolution;
     uniform float iTime;
-    uniform float4 uColor1;
-    uniform float4 uColor2;
-    uniform float4 uColor3;
-    uniform float4 uColor4;
+    layout(color) uniform float4 uColor1;
+    layout(color) uniform float4 uColor2;
+    layout(color) uniform float4 uColor3;
+    layout(color) uniform float4 uColor4;
 
     float hash(float2 p) {
         return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123);

@@ -34,10 +34,10 @@ import kotlin.math.sin
 private const val FLUID_GRADIENT_AGSL = """
     uniform float2 uResolution;
     uniform float uTime;
-    uniform half4 uColor1;
-    uniform half4 uColor2;
-    uniform half4 uColor3;
-    uniform half4 uColor4;
+    layout(color) uniform half4 uColor1;
+    layout(color) uniform half4 uColor2;
+    layout(color) uniform half4 uColor3;
+    layout(color) uniform half4 uColor4;
 
     half4 main(float2 fragCoord) {
         float2 uv = fragCoord / max(uResolution, float2(1.0));
