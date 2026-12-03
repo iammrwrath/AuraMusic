@@ -959,26 +959,11 @@ fun BottomSheetPlayer(
                             label = "gradientBackground",
                         ) { colors ->
                             if (colors.isNotEmpty()) {
-                                val gradientColorStops =
-                                    if (colors.size >= 3) {
-                                        arrayOf(
-                                            0.0f to colors[0],
-                                            0.5f to colors[1],
-                                            1.0f to colors[2],
-                                        )
-                                    } else {
-                                        arrayOf(
-                                            0.0f to colors[0],
-                                            0.6f to colors[0].copy(alpha = 0.7f),
-                                            1.0f to Color.Black,
-                                        )
-                                    }
-                                Box(
-                                    Modifier
+                                FluidGradientBackdrop(
+                                    colors = colors,
+                                    modifier = Modifier
                                         .fillMaxSize()
-                                        .alpha(backgroundAlpha)
-                                        .background(Brush.verticalGradient(colorStops = gradientColorStops))
-                                        .background(Color.Black.copy(alpha = 0.2f)),
+                                        .alpha(backgroundAlpha),
                                 )
                             }
                         }
@@ -2321,7 +2306,40 @@ fun BottomSheetPlayer(
                         controlsContent(it)
                     }
 
-                    Spacer(Modifier.height(30.dp))
+                    Spacer(Modifier.height(10.dp))
+
+                    var showAudioAndMixSheet by rememberSaveable { mutableStateOf(false) }
+                    if (showAudioAndMixSheet) {
+                        AudioAndMixBottomSheet(
+                            onDismiss = { showAudioAndMixSheet = false },
+                        )
+                    }
+
+                    androidx.compose.material3.Surface(
+                        onClick = { showAudioAndMixSheet = true },
+                        shape = RoundedCornerShape(50),
+                        color = textButtonColor.copy(alpha = 0.14f),
+                        contentColor = TextBackgroundColor,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.equalizer),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Audio & Mix",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }

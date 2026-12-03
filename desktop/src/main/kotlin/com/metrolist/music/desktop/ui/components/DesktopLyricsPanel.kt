@@ -165,6 +165,14 @@ fun DesktopLyricsPanel(
                 ) {
                     itemsIndexed(lyrics) { index, line ->
                         val isActive = index == activeIndex
+                        val distance = if (activeIndex >= 0) kotlin.math.abs(index - activeIndex) else 0
+                        val targetAlpha = if (isActive) 1f else (0.75f - distance * 0.14f).coerceIn(0.22f, 0.75f)
+                        val animatedAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = targetAlpha,
+                            animationSpec = androidx.compose.animation.core.tween(300),
+                            label = "lyricAlpha"
+                        )
+                        val blurRadius = 0.dp
 
                         Text(
                             text = line.text,
@@ -173,7 +181,11 @@ fun DesktopLyricsPanel(
                                 fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Medium,
                                 lineHeight = if (isActive) 28.sp else 22.sp
                             ),
-                            color = if (isActive) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            color = if (isActive) {
+                                Color.White
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = animatedAlpha)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))

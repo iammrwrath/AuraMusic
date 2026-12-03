@@ -6,11 +6,15 @@
 package com.metrolist.music.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,9 +57,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,6 +98,7 @@ import com.metrolist.music.ui.component.CastButton
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Pre-calculated thumbnail dimensions to avoid repeated calculations during recomposition.
@@ -374,21 +383,76 @@ fun Thumbnail(
                         }
                     }
                     
-                    // Derive scroll enabled state to prevent unnecessary recomposition
-                    val isScrollEnabled by remember(swipeThumbnail) {
-                        derivedStateOf { swipeThumbnail && isPlayerExpanded() }
-                    }
-                    
+                    val dragOffsetX = remember { Animatable(0f) }
+                    val haptic = LocalHapticFeedback.current
+                    val scope = rememberCoroutineScope()
+                    val swipeThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
+                    var hasTriggeredHaptic by remember { mutableStateOf(false) }
+
                     LazyHorizontalGrid(
                         state = thumbnailLazyGridState,
                         rows = GridCells.Fixed(1),
                         flingBehavior = rememberSnapFlingBehavior(thumbnailSnapLayoutInfoProvider),
-                        userScrollEnabled = isScrollEnabled,
-                        modifier = if (isLandscape) {
+                        userScrollEnabled = false,
+                        modifier = (if (isLandscape) {
                             Modifier.size(dimensions.thumbnailSize + (PlayerHorizontalPadding * 2))
                         } else {
                             Modifier.fillMaxSize()
-                        }
+                        })
+                            .graphicsLayer {
+                                translationX = dragOffsetX.value
+                                rotationZ = (dragOffsetX.value / 45f).coerceIn(-3.5f, 3.5f)
+                            }
+                            .pointerInput(swipeThumbnail, canSkipNext, canSkipPrevious, isListenTogetherGuest) {
+                                if (!swipeThumbnail || isListenTogetherGuest) return@pointerInput
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        val finalOffset = dragOffsetX.value
+                                        hasTriggeredHaptic = false
+                                        if (finalOffset <= -swipeThresholdPx && canSkipNext) {
+                                            playerConnection.player.seekToNext()
+                                        } else if (finalOffset >= swipeThresholdPx && canSkipPrevious) {
+                                            playerConnection.player.seekToPreviousMediaItem()
+                                        }
+                                        scope.launch {
+                                            dragOffsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        hasTriggeredHaptic = false
+                                        scope.launch {
+                                            dragOffsetX.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        val maxDrag = swipeThresholdPx * 1.8f
+                                        val newOffset = (dragOffsetX.value + dragAmount).coerceIn(-maxDrag, maxDrag)
+                                        scope.launch {
+                                            dragOffsetX.snapTo(newOffset)
+                                        }
+                                        val crossed = kotlin.math.abs(newOffset) >= swipeThresholdPx
+                                        if (crossed && !hasTriggeredHaptic) {
+                                            hasTriggeredHaptic = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        } else if (!crossed && hasTriggeredHaptic) {
+                                            hasTriggeredHaptic = false
+                                        }
+                                    }
+                                )
+                            }
                     ) {
                         items(
                             items = mediaItems,
