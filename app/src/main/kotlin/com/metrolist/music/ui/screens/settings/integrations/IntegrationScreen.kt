@@ -15,6 +15,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -32,6 +34,21 @@ import com.metrolist.music.ui.utils.backToMain
 fun IntegrationScreen(
     navController: NavController
 ) {
+    var showListenBrainzDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var listenBrainzToken by com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.constants.ListenBrainzTokenKey,
+        ""
+    )
+
+    if (showListenBrainzDialog) {
+        com.metrolist.music.ui.component.TextFieldDialog(
+            title = { Text("ListenBrainz User Token") },
+            initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(listenBrainzToken),
+            onDone = { listenBrainzToken = it.trim() },
+            onDismiss = { showListenBrainzDialog = false },
+        )
+    }
+
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
@@ -52,6 +69,16 @@ fun IntegrationScreen(
                     onClick = {
                         navController.navigate("settings/integrations/lastfm")
                     }
+                ),
+                IntegrationCardItem(
+                    icon = painterResource(R.drawable.music_note),
+                    title = {
+                        Text(
+                            if (listenBrainzToken.isNotBlank()) "ListenBrainz (Connected)"
+                            else "ListenBrainz"
+                        )
+                    },
+                    onClick = { showListenBrainzDialog = true }
                 )
             )
         )

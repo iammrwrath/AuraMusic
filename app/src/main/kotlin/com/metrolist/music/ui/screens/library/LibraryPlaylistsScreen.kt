@@ -143,7 +143,13 @@ fun LibraryPlaylistsScreen(
         if (uri != null) {
             isImporting = true
             coroutineScope.launch {
-                val result = PlaylistImporter.importM3U(context, uri, database)
+                val isCsv = uri.toString().lowercase().contains(".csv") ||
+                    context.contentResolver.getType(uri)?.lowercase()?.contains("csv") == true
+                val result = if (isCsv) {
+                    PlaylistImporter.importCSV(context, uri, database)
+                } else {
+                    PlaylistImporter.importM3U(context, uri, database)
+                }
                 isImporting = false
                 result.onSuccess { (title, count) ->
                     Toast.makeText(

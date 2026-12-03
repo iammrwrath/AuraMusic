@@ -189,6 +189,7 @@ import com.metrolist.music.constants.SimilarContent
 import com.metrolist.music.constants.SkipSilenceInstantKey
 import com.metrolist.music.constants.SkipSilenceKey
 import com.metrolist.music.constants.SponsorBlockEnabledKey
+import com.metrolist.music.constants.ListenBrainzTokenKey
 import com.metrolist.music.constants.StopMusicOnTaskClearKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.Event
@@ -318,6 +319,9 @@ class MusicService :
 
     @Inject
     lateinit var eqProfileRepository: EQProfileRepository
+
+    @Inject
+    lateinit var audioDeviceAutoEqManager: com.metrolist.music.eq.AudioDeviceAutoEqManager
 
     @Inject
     lateinit var widgetManager: MetrolistWidgetManager
@@ -1189,10 +1193,23 @@ class MusicService :
                             scrobbleDelaySeconds = delaySeconds,
                         )
                     scrobbleManager?.useNowPlaying = dataStore.get(LastFMUseNowPlaying, false)
-                } else if (!enabled && scrobbleManager != null) {
+                    scrobbleManager?.listenBrainzToken = dataStore.get(ListenBrainzTokenKey, "")
+                } else if (!enabled && scrobbleManager != null && dataStore.get(ListenBrainzTokenKey, "").isBlank()) {
                     scrobbleManager?.destroy()
                     scrobbleManager = null
                 }
+            }
+
+        audioDeviceAutoEqManager.start()
+
+        dataStore.data
+            .map { it[ListenBrainzTokenKey] ?: "" }
+            .distinctUntilChanged()
+            .collect(scope) { token ->
+                if (token.isNotBlank() && scrobbleManager == null) {
+                    scrobbleManager = ScrobbleManager(scope)
+                }
+                scrobbleManager?.listenBrainzToken = token
             }
 
         dataStore.data
@@ -4551,6 +4568,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        audioDeviceAutoEqManager.stop()
 
         if (!::player.isInitialized) {
             try {
