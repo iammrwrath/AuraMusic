@@ -119,6 +119,11 @@ fun AmbientVideoCanvas(
                     isVideoReady = false
                 }
             }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                Timber.tag("AmbientVideoCanvas").e(error, "Ambient video playback error for mediaId: $mediaId")
+                isVideoReady = false
+            }
         }
         player.addListener(listener)
         ambientExoPlayer = player
@@ -159,7 +164,6 @@ fun AmbientVideoCanvas(
         if (videoUrl != null && ambientExoPlayer != null) {
             val okHttpClient = sharedOkHttpClient
             val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-                .setUserAgent("com.google.android.youtube")
                 .setDefaultRequestProperties(streamData.streamHeaders)
 
             val mediaSource = DefaultMediaSourceFactory(dataSourceFactory)
