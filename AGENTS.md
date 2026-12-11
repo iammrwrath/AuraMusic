@@ -6,8 +6,8 @@ AuraMusic is a 3rd party YouTube Music client written in Kotlin. It follows mate
 
 1. Always pull the latest changes from `main` before starting your work to minimize merge conflicts.
 2. Commit names should be clear and follow the format: `type(scope): short description`. For example: `feat(ui): add dark mode support`. Including the scope is optional.
-3. All string edits should be made to the `Metrolist/app/src/main/res/values/metrolist_strings.xml` file, NOT `Metrolist/app/src/main/res/values/strings.xml`. Do not touch other `strings.xml` or `metrolist_strings.xml` files in the project. ONLY edit the default (English) `metrolist_strings.xml` file, DO NOT EDIT OTHER LANGUAGES.
-4. You are to follow best practices for Kotlin and Android development.
+3. All string edits should be made to the `AuraMusic/app/src/main/res/values/metrolist_strings.xml` file, NOT `AuraMusic/app/src/main/res/values/strings.xml`. Do not touch other `strings.xml` or `metrolist_strings.xml` files in the project. ONLY edit the default (English) `metrolist_strings.xml` file, DO NOT EDIT OTHER LANGUAGES.
+4. Package and `applicationId` use `com.auramusic.music`. Follow best practices for Kotlin and Android development.
 5. DO NOT EDIT THE APP'S DATABASE SCHEMA.
 
 ## AI-only guidelines

@@ -1,6 +1,18 @@
 package com.metrolist.innertube.models
 
-import com.metrolist.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Artist(
+    val name: String,
+    val id: String?,
+)
+
+@Serializable
+data class Album(
+    val name: String,
+    val id: String,
+)
 
 sealed class YTItem {
     abstract val id: String
@@ -10,23 +22,12 @@ sealed class YTItem {
     abstract val shareLink: String
 }
 
-data class Artist(
-    val name: String,
-    val id: String?,
-)
-
-data class Album(
-    val name: String,
-    val id: String,
-)
-
 data class SongItem(
     override val id: String,
     override val title: String,
     val artists: List<Artist>,
     val album: Album? = null,
     val duration: Int? = null,
-    val musicVideoType: String? = null,
     val chartPosition: Int? = null,
     val chartChange: String? = null,
     override val thumbnail: String,
@@ -36,11 +37,13 @@ data class SongItem(
     val libraryAddToken: String? = null,
     val libraryRemoveToken: String? = null,
     val historyRemoveToken: String? = null,
+    val musicVideoType: String? = null,
     val isEpisode: Boolean = false,
-    val uploadEntityId: String? = null
+    val uploadEntityId: String? = null,
 ) : YTItem() {
     val isVideoSong: Boolean
-        get() = musicVideoType != null && musicVideoType != MUSIC_VIDEO_TYPE_ATV
+        get() = musicVideoType != null &&
+            musicVideoType != WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_ATV
 
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"
@@ -51,10 +54,11 @@ data class AlbumItem(
     val playlistId: String,
     override val id: String = browseId,
     override val title: String,
-    val artists: List<Artist>?,
+    val artists: List<Artist>? = null,
     val year: Int? = null,
     override val thumbnail: String,
     override val explicit: Boolean = false,
+    val isUploaded: Boolean = false,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/playlist?list=$playlistId"
@@ -71,11 +75,13 @@ data class PlaylistItem(
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
     val isPodcast: Boolean = false,
+    val playNextEndpoint: WatchEndpoint? = null,
     val description: String? = null,
     val authorAvatarUrl: String? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false
+
     override val shareLink: String
         get() = "https://music.youtube.com/playlist?list=$id"
 }
@@ -92,6 +98,7 @@ data class ArtistItem(
 ) : YTItem() {
     override val explicit: Boolean
         get() = false
+
     override val shareLink: String
         get() = "https://music.youtube.com/channel/$id"
 }
@@ -99,21 +106,22 @@ data class ArtistItem(
 data class PodcastItem(
     override val id: String,
     override val title: String,
-    val author: Artist?,
-    val episodeCountText: String?,
-    override val thumbnail: String?,
-    val playEndpoint: WatchEndpoint?,
-    val shuffleEndpoint: WatchEndpoint?,
+    val author: Artist? = null,
+    val episodeCountText: String? = null,
+    override val thumbnail: String? = null,
+    val playEndpoint: WatchEndpoint? = null,
+    val shuffleEndpoint: WatchEndpoint? = null,
+    val channelId: String? = null,
     val libraryAddToken: String? = null,
     val libraryRemoveToken: String? = null,
-    val channelId: String? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false
+
     override val shareLink: String
         get() = "https://music.youtube.com/playlist?list=$id"
 
-    fun asPlaylistItem() = PlaylistItem(
+    fun asPlaylistItem(): PlaylistItem = PlaylistItem(
         id = id,
         title = title,
         author = author,
@@ -122,30 +130,28 @@ data class PodcastItem(
         playEndpoint = playEndpoint,
         shuffleEndpoint = shuffleEndpoint,
         radioEndpoint = null,
-        isEditable = false,
-        isPodcast = true
+        isPodcast = true,
     )
 }
 
 data class EpisodeItem(
     override val id: String,
     override val title: String,
-    val author: Artist?,
+    val author: Artist? = null,
     val podcast: Album? = null,
     val duration: Int? = null,
     val publishDateText: String? = null,
     override val thumbnail: String,
     override val explicit: Boolean = false,
     val endpoint: WatchEndpoint? = null,
+    val setVideoId: String? = null,
     val libraryAddToken: String? = null,
     val libraryRemoveToken: String? = null,
-    val markAsPlayedToken: String? = null,
-    val markAsUnplayedToken: String? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"
 
-    fun asSongItem() = SongItem(
+    fun asSongItem(): SongItem = SongItem(
         id = id,
         title = title,
         artists = listOfNotNull(author),
@@ -153,30 +159,25 @@ data class EpisodeItem(
         duration = duration,
         thumbnail = thumbnail,
         explicit = explicit,
-        endpoint = endpoint,
-        isEpisode = true,
+        endpoint = endpoint ?: WatchEndpoint(videoId = id),
+        setVideoId = setVideoId,
         libraryAddToken = libraryAddToken,
         libraryRemoveToken = libraryRemoveToken,
+        isEpisode = true,
     )
 }
 
-fun <T : YTItem> List<T>.filterExplicit(enabled: Boolean = true) =
-    if (enabled) {
-        filter { !it.explicit }
-    } else {
-        this
-    }
+fun <T : YTItem> List<T>.filterExplicit(enabled: Boolean = true): List<T> =
+    if (enabled) filterNot { it.explicit } else this
 
-fun <T : YTItem> List<T>.filterVideoSongs(disableVideos: Boolean = false) =
-    if (disableVideos) {
-        filterNot { it is SongItem && it.isVideoSong }
-    } else {
-        this
-    }
+fun <T : YTItem> List<T>.filterVideoSongs(disableVideos: Boolean = false): List<T> =
+    if (disableVideos) filterNot { it is SongItem && it.isVideoSong } else this
 
-fun <T : YTItem> List<T>.filterYoutubeShorts(enabled: Boolean = false) =
+fun <T : YTItem> List<T>.filterYoutubeShorts(enabled: Boolean = false): List<T> =
     if (enabled) {
-        filterNot { it is PlaylistItem && it.id.startsWith("SS") }
+        filterNot { item ->
+            item is PlaylistItem && item.id.startsWith("SS")
+        }
     } else {
         this
     }

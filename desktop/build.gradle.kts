@@ -55,7 +55,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "com.metrolist.music.desktop.MainKt"
+        mainClass = "com.auramusic.music.desktop.MainKt"
         buildTypes.release.proguard {
             isEnabled = false
         }

@@ -1,91 +1,95 @@
 package com.metrolist.innertube.utils
 
 import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.innertube.pages.LibraryPage
 import com.metrolist.innertube.pages.PlaylistPage
-import java.security.MessageDigest
 
-private const val MAX_PAGINATION_REQUESTS = 500
-
-@JvmName("completedLibrary")
-suspend fun Result<PlaylistPage>.completed(maxRequests: Int = MAX_PAGINATION_REQUESTS): Result<PlaylistPage> = runCatching {
-    val page = getOrThrow()
-    val songs = page.songs.toMutableList()
-    var continuation = page.songsContinuation
-    val seenContinuations = mutableSetOf<String>()
-    var requestCount = 0
-
-    while (continuation != null && requestCount < maxRequests) {
-        if (!seenContinuations.add(continuation)) {
-            // Guard against cyclic continuations gracefully without crashing
-            break
-        }
-        requestCount++
-
-        val continuationPage = YouTube.playlistContinuation(continuation).getOrNull() ?: break
-        songs += continuationPage.songs
-        continuation = continuationPage.continuation
+object YouTubeUrlParser {
+    sealed class ParsedUrl {
+        data class Video(val id: String) : ParsedUrl()
+        data class Playlist(val id: String) : ParsedUrl()
+        data class Album(val id: String) : ParsedUrl()
+        data class Artist(val id: String) : ParsedUrl()
     }
-    PlaylistPage(
-        playlist = page.playlist,
-        songs = songs,
-        songsContinuation = continuation,
-        continuation = page.continuation
-    )
-}
 
-@JvmName("completedPlaylist")
-suspend fun Result<LibraryPage>.completed(maxRequests: Int = MAX_PAGINATION_REQUESTS): Result<LibraryPage> = runCatching {
-    val page = getOrThrow()
-    val items = page.items.toMutableList()
-    var continuation = page.continuation
-    val seenContinuations = mutableSetOf<String>()
-    var requestCount = 0
+    fun isYouTubeUrl(url: String): Boolean =
+        com.metrolist.innertubex.utils.YouTubeUrlParser.isYouTubeUrl(url)
 
-    while (continuation != null && requestCount < maxRequests) {
-        if (!seenContinuations.add(continuation)) {
-            // Guard against cyclic continuations gracefully without crashing
-            break
+    fun extractVideoId(url: String): String? =
+        com.metrolist.innertubex.utils.YouTubeUrlParser.extractVideoId(url)
+
+    fun extractPlaylistId(url: String): String? =
+        com.metrolist.innertubex.utils.YouTubeUrlParser.extractPlaylistId(url)
+
+    fun parse(url: String): ParsedUrl? =
+        when (val parsed = com.metrolist.innertubex.utils.YouTubeUrlParser.parse(url)) {
+            is com.metrolist.innertubex.utils.YouTubeUrlParser.ParsedUrl.Video -> ParsedUrl.Video(parsed.id)
+            is com.metrolist.innertubex.utils.YouTubeUrlParser.ParsedUrl.Playlist -> ParsedUrl.Playlist(parsed.id)
+            is com.metrolist.innertubex.utils.YouTubeUrlParser.ParsedUrl.Album -> ParsedUrl.Album(parsed.id)
+            is com.metrolist.innertubex.utils.YouTubeUrlParser.ParsedUrl.Artist -> ParsedUrl.Artist(parsed.id)
+            null -> null
         }
-        requestCount++
 
-        val continuationPage = YouTube.libraryContinuation(continuation).getOrNull() ?: break
-        items += continuationPage.items
-        continuation = continuationPage.continuation
+    fun createWatchEndpoint(url: String): WatchEndpoint? {
+        val ep = com.metrolist.innertubex.utils.YouTubeUrlParser.createWatchEndpoint(url) ?: return null
+        return WatchEndpoint(
+            videoId = ep.videoId,
+            playlistId = ep.playlistId,
+            index = ep.index,
+            params = ep.params,
+        )
     }
-    LibraryPage(
-        items = items,
-        continuation = continuation
-    )
 }
-
-fun ByteArray.toHex(): String = joinToString(separator = "") { eachByte -> "%02x".format(eachByte) }
-
-fun sha1(str: String): String = MessageDigest.getInstance("SHA-1").digest(str.toByteArray()).toHex()
 
 fun parseCookieString(cookie: String): Map<String, String> =
-    cookie.split("; ")
-        .filter { it.isNotEmpty() }
-        .mapNotNull { part ->
-            val splitIndex = part.indexOf('=')
-            if (splitIndex == -1) null
-            else part.substring(0, splitIndex) to part.substring(splitIndex + 1)
-        }
-        .toMap()
+    com.metrolist.innertubex.utils.parseCookieString(cookie)
 
-fun String.parseTime(): Int? {
-    try {
-        // YouTube Music returns duration with locale-dependent separators
-        // (":" en-US, "." some locales, "," EU). Accept all.
-        val parts = split(Regex("[:.,]")).map { it.toInt() }
-        if (parts.size == 2) {
-            return parts[0] * 60 + parts[1]
+fun sha1(str: String): String =
+    com.metrolist.innertubex.utils.sha1(str)
+
+@JvmName("completedPlaylist")
+suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> =
+    runCatching {
+        val page = getOrThrow()
+        val songs = page.songs.toMutableList()
+        var continuation = page.songsContinuation
+        val seenContinuations = mutableSetOf<String>()
+        while (continuation != null && seenContinuations.add(continuation)) {
+            val continuationPage = YouTube.playlistContinuation(continuation).getOrNull() ?: break
+            songs += continuationPage.songs
+            continuation = continuationPage.continuation
         }
-        if (parts.size == 3) {
-            return parts[0] * 3600 + parts[1] * 60 + parts[2]
-        }
-    } catch (e: Exception) {
-        return null
+        page.copy(
+            songs = songs.distinctBy { it.setVideoId ?: it.id },
+            songsContinuation = null,
+        )
     }
-    return null
+
+@JvmName("completedLibrary")
+suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> =
+    runCatching {
+        val page = getOrThrow()
+        val items = page.items.toMutableList()
+        var continuation = page.continuation
+        val seenContinuations = mutableSetOf<String>()
+        while (continuation != null && seenContinuations.add(continuation)) {
+            val continuationPage = YouTube.libraryContinuation(continuation).getOrNull() ?: break
+            items += continuationPage.items
+            continuation = continuationPage.continuation
+        }
+        page.copy(
+            items = items,
+            continuation = null,
+        )
+    }
+
+internal fun parseTime(time: String?): Int? {
+    if (time.isNullOrBlank()) return null
+    val parts = time.trim().split(":").mapNotNull { it.toIntOrNull() }
+    return when (parts.size) {
+        2 -> parts[0] * 60 + parts[1]
+        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        else -> null
+    }
 }

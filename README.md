@@ -119,7 +119,7 @@
 * **JDK 21** or later installed and configured on your PATH (`JAVA_HOME`).
 * Android SDK (API 34+) for Android builds.
 
-### Mobile (Android)
+### Mobile (Android — `com.auramusic.music`)
 ```bash
 # Clone the repository
 git clone https://github.com/iammrwrath/AuraMusic.git
@@ -132,6 +132,7 @@ cd AuraMusic
 ./gradlew :app:assembleFossRelease
 # Compiled APK: app/build/outputs/apk/foss/release/app-foss-release-unsigned.apk
 ```
+> Upgrading from an earlier `com.metrolist.music` build? Export a `.backup` file and tap **Import Backup** in AuraMusic's Library or Settings Control Hub to restore your songs, playlists, play counts, and preferences.
 
 ### Desktop (Windows / macOS / Linux)
 ```bash

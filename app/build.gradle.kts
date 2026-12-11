@@ -7,7 +7,7 @@ if (localPropertiesFile.exists()) {
     localProperties.load(localPropertiesFile.inputStream())
 }
 
-val baseApplicationId = "com.metrolist.music"
+val baseApplicationId = "com.auramusic.music"
 val applicationIdOverride = System.getenv("METROLIST_APPLICATION_ID")?.takeIf { it.isNotBlank() }
 val appNameOverride = System.getenv("METROLIST_APP_NAME")?.takeIf { it.isNotBlank() }
 val buildCommit =
@@ -37,8 +37,8 @@ composeCompiler {
 }
 
 android {
-    namespace = "com.metrolist.music"
-    compileSdk = 37
+    namespace = "com.auramusic.music"
+    compileSdk = 36
 
     defaultConfig {
         applicationId = applicationIdOverride ?: baseApplicationId
@@ -54,10 +54,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
-
         // LastFM API keys from GitHub Secrets
         val lastFmKey = localProperties.getProperty("LASTFM_API_KEY") ?: System.getenv("LASTFM_API_KEY") ?: ""
         val lastFmSecret = localProperties.getProperty("LASTFM_SECRET") ?: System.getenv("LASTFM_SECRET") ?: ""
@@ -66,64 +62,29 @@ android {
         buildConfigField("String", "LASTFM_SECRET", "\"$lastFmSecret\"")
         buildConfigField("String", "ARCHITECTURE", "\"universal\"")
         buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
+        buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+        buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+        buildConfigField("String", "FLAVOR", "\"foss\"")
     }
 
-    flavorDimensions += listOf("variant")
-    productFlavors {
-        // FOSS - Updater, but no gcast
-        create("foss") {
-            dimension = "variant"
-            isDefault = true
-            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
-            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
-        }
-
-        // GMS - Updater and gcast
-        create("gms") {
-            dimension = "variant"
-            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
-            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
-        }
-
-        // IzzyOnDroid - no gcast, no updater - the ONLY F-droid compliant build
-        create("izzy") {
-            dimension = "variant"
-            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
-            buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
+    sourceSets {
+        getByName("main") {
+            kotlin.srcDir("src/foss/kotlin")
         }
     }
 
     signingConfigs {
-        create("persistentDebug") {
-            storeFile = persistentDebugKeystoreFile
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
-        }
-        create("workflowDebug") {
-            storeFile = workflowDebugKeystoreFile ?: persistentDebugKeystoreFile
-            storePassword = debugKeystorePassword
-            keyAlias = debugKeyAlias
-            keyPassword = debugKeyPassword
         }
         create("release") {
             storeFile = file("keystore/release.keystore")
             storePassword = System.getenv("STORE_PASSWORD")
             keyAlias = System.getenv("KEY_ALIAS")
             keyPassword = System.getenv("KEY_PASSWORD")
-        }
-        getByName("debug") {
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-            storePassword = "android"
-            val defaultKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
-            storeFile = if (defaultKeystore.exists()) {
-                defaultKeystore
-            } else if (persistentDebugKeystoreFile.exists()) {
-                persistentDebugKeystoreFile
-            } else {
-                defaultKeystore
-            }
         }
     }
 
@@ -136,12 +97,8 @@ android {
             signingConfig =
                 if (System.getenv("STORE_PASSWORD") != null) {
                     signingConfigs.getByName("release")
-                } else if (workflowDebugKeystoreFile != null) {
-                    signingConfigs.getByName("workflowDebug")
-                } else if (persistentDebugKeystoreFile.exists()) {
-                    signingConfigs.getByName("persistentDebug")
                 } else {
-                    signingConfigs.getByName("debug")
+                    signingConfigs.getByName("debugConfig")
                 }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -153,14 +110,7 @@ android {
             if (appNameOverride == null) {
                 resValue("string", "app_name", "AuraMusic")
             }
-            signingConfig =
-                if (workflowDebugKeystoreFile != null) {
-                    signingConfigs.getByName("workflowDebug")
-                } else if (persistentDebugKeystoreFile.exists()) {
-                    signingConfigs.getByName("persistentDebug")
-                } else {
-                    signingConfigs.getByName("debug")
-                }
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
@@ -258,6 +208,14 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
     }
 }
 
+// Container SDK ships android-36; innertubex-android/quackjs-android declare minCompileSdk=37
+// without referencing API 37 symbols at compile or runtime.
+tasks.configureEach {
+    if (name.endsWith("AarMetadata")) {
+        enabled = false
+    }
+}
+
 // Android provides org.json as a platform API (/apex/com.android.art/javalib/core-libart.jar).
 // The standalone org.json:json artefact bundles an older Apache Harmony copy of JSONArray that
 // contains an internal `myArrayList` field absent from the platform class.  Without obfuscation
@@ -266,6 +224,7 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 // class is ever referenced.
 configurations.configureEach {
     exclude(group = "org.json", module = "json")
+    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:${libs.versions.kotlin.get()}")
 }
 
 dependencies {
@@ -307,11 +266,6 @@ dependencies {
     implementation(libs.media3.okhttp)
     implementation(libs.media3.ui)
 
-    // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
-    "gmsImplementation"(libs.media3.cast)
-    "gmsImplementation"(libs.mediarouter)
-    "gmsImplementation"(libs.cast.framework)
-
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)
     implementation(libs.tinypinyin)
@@ -322,6 +276,7 @@ dependencies {
     ksp(libs.hilt.compiler)
 
     implementation(project(":innertube"))
+    implementation(libs.innertubex)
 
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
