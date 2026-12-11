@@ -1,207 +1,85 @@
-name: AI Self-Healing Issue Solver
+name: AI Issue Solver (draft PR only)
 
+# Issue text is untrusted. This never builds a release; a human reviews every patch.
 on:
   issues:
     types: [opened, labeled]
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: ai-fix-${{ github.event.issue.number }}
-  cancel-in-progress: false
 
 jobs:
-  solve_issue:
-    name: Diagnose, Fix and Publish Release
+  generate:
     if: >-
-      contains(github.event.issue.labels.*.name, 'ai-fix') ||
-      contains(github.event.issue.title, '[AI-Fix]') ||
-      contains(github.event.issue.title, '[Crash]') ||
-      contains(github.event.issue.title, '[Bug]')
+      (github.event.action == 'opened' &&
+      (startsWith(github.event.issue.title, '[Bug]') || startsWith(github.event.issue.title, '[Crash]'))) ||
+      (github.event.label.name == 'ai-fix' && github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Acknowledge Issue
+      - name: Stop if 5 AI fixes are already waiting for review
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue comment "$ISSUE_NUMBER" --repo "$GH_REPO" --body "🤖 **Antigravity AI**: Issue received! Analyzing flight recorder logs, stack traces, and codebase to formulate an automated fix and release a new APK version..."
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+          open=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("fix/issue-"))] | length')
+          test "$open" -lt 5
+      - uses: actions/checkout@v4
         with:
-          python-version: "3.11"
-
-      - name: Run AI Diagnostic & Code Patching
+          persist-credentials: false
+      - name: Generate patch
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: python3 .github/scripts/ai_issue_solver.py
+      - name: Allow only edits to existing or new Kotlin/Java sources
         run: |
-          python3 .github/scripts/ai_issue_solver.py
-
-      - name: Set up JDK 21
-        if: hashFiles('ai_fix.patch') != ''
-        uses: actions/setup-java@v4
+          rm -f ai_fix.patch ai_solution_summary.md
+          git add -A
+          git diff --cached --no-renames --raw | awk -F'\t' '
+            { split($1, m, " ") }
+            $2 !~ /^(app|innertube)\/src\/main\/.*\.(kt|java)$/ || (m[2] != "100644" && m[2] != "000000") {
+              print "Blocked change: " $2; bad = 1 }
+            END { exit bad }'
+          git diff --cached --no-renames --binary > "$RUNNER_TEMP/fix.patch"
+          test -s "$RUNNER_TEMP/fix.patch"
+      - uses: actions/upload-artifact@v4
         with:
-          java-version: "21"
-          distribution: "temurin"
+          name: fix
+          path: ${{ runner.temp }}/fix.patch
 
-      - name: Set up Gradle
-        if: hashFiles('ai_fix.patch') != ''
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Grant execute permission for gradlew
-        if: hashFiles('ai_fix.patch') != ''
-        run: chmod +x gradlew
-
-      - name: Bump Version for Auto-Fix Release
-        id: bump_version
-        if: hashFiles('ai_fix.patch') != ''
-        run: |
-          python3 .github/scripts/bump_version.py
-
-      - name: Verify Fix with Unit Tests
-        if: hashFiles('ai_fix.patch') != ''
-        run: ./gradlew testFossDebugUnitTest --no-daemon
-
-      - name: Compile Release APK (assembleFossRelease)
-        if: hashFiles('ai_fix.patch') != ''
+  draft-pr:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: fix
+          path: ${{ runner.temp }}
+      - name: Open draft PR (no patched code is executed here)
         env:
-          METROLIST_APPLICATION_ID: com.metrolist.music
-          METROLIST_APP_NAME: AuraMusic
-        run: ./gradlew assembleFossRelease --no-daemon
-
-      - name: Package Release Assets
-        if: hashFiles('ai_fix.patch') != ''
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
         run: |
-          NEW_VERSION="${{ steps.bump_version.outputs.new_version }}"
-          python3 .github/scripts/prepare_release_assets.py --version "$NEW_VERSION" --out-dir release_assets
-
-      - name: Commit and Push Auto-Fix Branch
-        if: hashFiles('ai_fix.patch') != ''
-        run: |
-          NEW_VERSION="${{ steps.bump_version.outputs.new_version }}"
-          BRANCH_NAME="fix/issue-${{ github.event.issue.number }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH_NAME"
-          git add -A
-          git commit -m "fix(core): AI auto-fix for issue #${{ github.event.issue.number }} (v${NEW_VERSION})" || true
-          git push origin "$BRANCH_NAME" --force || true
-
-      - name: Publish GitHub Release
-        if: hashFiles('ai_fix.patch') != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          NEW_VERSION="${{ steps.bump_version.outputs.new_version }}"
-          TAG="v${NEW_VERSION}"
-          BRANCH_NAME="fix/issue-${ISSUE_NUMBER}"
-
-          cat << EOF > release_body.md
-          # AuraMusic v${NEW_VERSION} - AI Auto-Fix for Issue #${ISSUE_NUMBER}
-
-          ### 🤖 Automated AI Fix & Release
-          This release was automatically generated, verified with unit tests, compiled, and published by the Antigravity AI Self-Healing engine in response to [Issue #${ISSUE_NUMBER}](https://github.com/${GH_REPO}/issues/${ISSUE_NUMBER}).
-
-          ---
-          EOF
-
-          if [ -f "ai_solution_summary.md" ]; then
-            cat ai_solution_summary.md >> release_body.md
-          fi
-
-          cat << EOF >> release_body.md
-
-          ---
-          ### 📦 Download Assets:
-          - **[AuraMusic.apk](https://github.com/${GH_REPO}/releases/download/${TAG}/AuraMusic.apk)** (Direct update)
-          - **[AuraMusic-v${NEW_VERSION}.apk](https://github.com/${GH_REPO}/releases/download/${TAG}/AuraMusic-v${NEW_VERSION}.apk)**
-          - **[AuraMusic-v${NEW_VERSION}.zip](https://github.com/${GH_REPO}/releases/download/${TAG}/AuraMusic-v${NEW_VERSION}.zip)**
-          EOF
-
-          gh release create "$TAG" \
-            --repo "$GH_REPO" \
-            --target "$BRANCH_NAME" \
-            --title "v${NEW_VERSION} - AI Auto-Fix for #${ISSUE_NUMBER}" \
-            --notes-file release_body.md \
-            --latest \
-            release_assets/AuraMusic.apk \
-            release_assets/AuraMusic-v${NEW_VERSION}.apk \
-            release_assets/AuraMusic-v${NEW_VERSION}.zip
-
-          echo "Successfully published release $TAG!"
-
-      - name: Create Pull Request & Notify Issue
-        if: always() && hashFiles('ai_solution_summary.md') != ''
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: |
-          if [ -f "ai_fix.patch" ]; then
-            NEW_VERSION="${{ steps.bump_version.outputs.new_version }}"
-            BRANCH_NAME="fix/issue-${ISSUE_NUMBER}"
-
-            PR_URL=$(gh pr create \
-              --repo "$GH_REPO" \
-              --title "fix: automated AI resolution for issue #${ISSUE_NUMBER} (v${NEW_VERSION})" \
-              --body-file "ai_solution_summary.md" \
-              --head "$BRANCH_NAME" \
-              --base "main" 2>/dev/null || echo "")
-
-            cat << EOF > issue_comment.md
-          ## 🎉 AI Auto-Fix Completed & New Release Published!
-
-          The AI self-healing engine has diagnosed the issue, applied the verified code fix, and **published a new APK version** to GitHub Releases!
-
-          ---
-
-          ### 🚀 New Release: [**v${NEW_VERSION}**](https://github.com/${GH_REPO}/releases/tag/v${NEW_VERSION})
-
-          - 📥 **Direct APK Download**: [**AuraMusic.apk (v${NEW_VERSION})**](https://github.com/${GH_REPO}/releases/download/v${NEW_VERSION}/AuraMusic.apk)
-          - 📦 **Versioned APK**: [**AuraMusic-v${NEW_VERSION}.apk**](https://github.com/${GH_REPO}/releases/download/v${NEW_VERSION}/AuraMusic-v${NEW_VERSION}.apk)
-          - 🗜️ **ZIP Bundle**: [**AuraMusic-v${NEW_VERSION}.zip**](https://github.com/${GH_REPO}/releases/download/v${NEW_VERSION}/AuraMusic-v${NEW_VERSION}.zip)
-          - 🔄 **In-App Update**: You can also update directly within AuraMusic under **Settings ➔ Updater ➔ Check for Updates**.
-          EOF
-
-            if [ -n "$PR_URL" ]; then
-              echo "- 🔗 **Pull Request**: ${PR_URL}" >> issue_comment.md
-            fi
-
-            echo "" >> issue_comment.md
-            echo "---" >> issue_comment.md
-            cat ai_solution_summary.md >> issue_comment.md
-
-            gh issue comment "$ISSUE_NUMBER" --repo "$GH_REPO" --body-file issue_comment.md || true
-            gh issue edit "$ISSUE_NUMBER" --repo "$GH_REPO" --add-label "fixed" || true
-          else
-            cat << EOF > issue_comment.md
-          ### 🤖 AI Diagnostic Analysis Completed
-
-          The AI self-healing engine analyzed the provided flight recorder logs and codebase context.
-
-          > ℹ️ **Status**: Diagnostic summary logged below. An automated code patch was not generated for this report, so an automated release build was skipped. Developers will review this diagnostic report manually.
-
-          ---
-
-          EOF
-            cat ai_solution_summary.md >> issue_comment.md
-            gh issue comment "$ISSUE_NUMBER" --repo "$GH_REPO" --body-file issue_comment.md || true
-          fi
+          git checkout -b "fix/issue-$N-$GITHUB_RUN_ID"
+          git apply --index "$RUNNER_TEMP/fix.patch"
+          git commit -m "fix(core): AI-proposed fix for issue #$N"
+          git push origin HEAD
+          gh pr create --draft --base main --head "fix/issue-$N-$GITHUB_RUN_ID" \
+            --title "fix: AI-proposed fix for issue #$N" \
+            --body "AI-generated from untrusted issue text. Not built or tested. Review every line before running or merging. Refs #$N"
