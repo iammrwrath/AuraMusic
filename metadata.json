@@ -1,0 +1,8 @@
+{
+  "name": "AuraMusic",
+  "description": "Material 3 YouTube Music client with 1-tap bento navigation, audio engine, and listening analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

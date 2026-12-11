@@ -70,7 +70,7 @@ jobs:
           if git show HEAD^:app/build.gradle.kts > /dev/null 2>&1; then
             OLD_VERSION=$(git show HEAD^:app/build.gradle.kts | grep -m1 -oP '^\s*versionName\s*=\s*"\K[^"]+' || echo "")
             echo "Previous version: $OLD_VERSION"
-            
+
             if [ "$OLD_VERSION" != "$NEW_VERSION" ]; then
               echo "Version changed from $OLD_VERSION to $NEW_VERSION"
               echo "version_changed=true" >> $GITHUB_OUTPUT
@@ -101,20 +101,11 @@ jobs:
   # OFFICIAL RELEASE PATH (Version changed or force_release)
   # ==========================================
   build-release-apk:
-    name: Build Release (${{ matrix.variantName }})
+    name: Build Release APK
     needs: check-version
     if: needs.check-version.outputs.version_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      matrix:
-        include:
-          - variant: foss
-            variantName: Foss
-          - variant: gms
-            variantName: Gms
-          - variant: izzy
-            variantName: Izzy
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@v6
@@ -134,10 +125,28 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Prepare fallback signing keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=AuraMusic,O=AuraMusic,C=US"
+            fi
+          fi
+
       - name: Build Release APK
-        run: ./gradlew --console=plain assemble${{ matrix.variantName }}Release --warning-mode summary
+        run: ./gradlew --console=plain :app:assembleRelease --warning-mode summary
         env:
-          METROLIST_APPLICATION_ID: com.metrolist.music
+          METROLIST_APPLICATION_ID: com.auramusic.music
           METROLIST_APP_NAME: AuraMusic
           PULL_REQUEST: "false"
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -150,89 +159,39 @@ jobs:
           HAS_KEYSTORE: ${{ secrets.KEYSTORE != '' }}
         uses: ilharp/sign-android-release@v2.0.0
         with:
-          releaseDir: app/build/outputs/apk/${{ matrix.variant }}/release/
+          releaseDir: app/build/outputs/apk/release/
           signingKey: ${{ secrets.KEYSTORE }}
           keyAlias: ${{ secrets.KEY_ALIAS }}
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
 
-      - name: Move and rename signed APKs
+      - name: Move and rename signed APK
         run: |
-          OUTPUT_DIR="app/build/outputs/apk/${{ matrix.variant }}/release"
+          OUTPUT_DIR="app/build/outputs/apk/release"
           mkdir -p "$OUTPUT_DIR/out"
 
-          SIGNED_APK=$(find "$OUTPUT_DIR" -maxdepth 1 -name "*-signed.apk" -o -name "*-unsigned-signed.apk" -o -name "*.apk" | head -1)
+          SIGNED_APK=$(find "$OUTPUT_DIR" -maxdepth 1 \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" -o -name "*.apk" \) | head -1)
 
           if [ -z "$SIGNED_APK" ]; then
-            echo "No APK found for ${{ matrix.variant }}"
+            echo "No APK found in $OUTPUT_DIR"
             ls -la "$OUTPUT_DIR"
             exit 1
           fi
 
-          if [ "${{ matrix.variant }}" = "gms" ]; then
-            TARGET_NAME="AuraMusic-with-Google-Cast.apk"
-          elif [ "${{ matrix.variant }}" = "izzy" ]; then
-            TARGET_NAME="AuraMusic-izzy.apk"
-          else
-            TARGET_NAME="AuraMusic.apk"
-          fi
-
+          TARGET_NAME="AuraMusic.apk"
           cp "$SIGNED_APK" "$OUTPUT_DIR/out/$TARGET_NAME"
           echo "APK renamed to: $TARGET_NAME"
 
-      - name: Upload Signed APKs
+      - name: Upload Signed APK
         uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.variant == 'gms' && 'AuraMusic-with-Google-Cast' || matrix.variant == 'izzy' && 'AuraMusic-izzy' || 'AuraMusic' }}
-          path: app/build/outputs/apk/${{ matrix.variant }}/release/out/*.apk
-
-  build-desktop:
-    name: Build Desktop JAR
-    needs: check-version
-    if: needs.check-version.outputs.version_changed == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
-        with:
-          java-version: "21"
-          distribution: "temurin"
-
-      - name: Set Up Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          cache-read-only: true
-          cache-cleanup: on-success
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Build Desktop JAR
-        run: ./gradlew --console=plain :desktop:jar --warning-mode summary
-
-      - name: Prepare Desktop artifact
-        run: |
-          mkdir -p desktop_release
-          JAR_FILE=$(find desktop/build/libs -maxdepth 1 -name "*.jar" ! -name "*-plain.jar" | head -1)
-          if [ -z "$JAR_FILE" ]; then
-            echo "No desktop JAR was produced"
-            exit 1
-          fi
-          cp "$JAR_FILE" desktop_release/AuraMusic-Desktop.jar
-
-      - name: Upload Desktop artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: AuraMusic-Desktop
-          path: desktop_release/AuraMusic-Desktop.jar
+          name: AuraMusic
+          path: app/build/outputs/apk/release/out/*.apk
 
   update-docs:
     name: Update Documentation Links
-    needs: [check-version, build-release-apk, build-desktop]
+    needs: [check-version, build-release-apk]
     if: needs.check-version.outputs.version_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -261,7 +220,7 @@ jobs:
 
   create-release:
     name: Publish Official Release
-    needs: [check-version, build-release-apk, build-desktop, update-docs]
+    needs: [check-version, build-release-apk, update-docs]
     if: needs.check-version.outputs.version_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -270,7 +229,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download all APKs
+      - name: Download release APKs
         uses: actions/download-artifact@v7
         with:
           path: downloaded_artifacts/
@@ -281,7 +240,6 @@ jobs:
           mkdir -p release_files
 
           find downloaded_artifacts -name "*.apk" -exec cp {} release_files/ \;
-          find downloaded_artifacts -name "AuraMusic-Desktop.jar" -exec cp {} release_files/ \;
 
           echo "Files ready for release:"
           ls -la release_files/
@@ -351,7 +309,7 @@ jobs:
     needs: check-version
     if: needs.check-version.outputs.version_changed == 'false' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
 
@@ -370,10 +328,28 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Prepare fallback signing keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=AuraMusic Nightly,O=AuraMusic,C=US"
+            fi
+          fi
+
       - name: Build Nightly Release APK
-        run: ./gradlew --console=plain assembleGmsRelease --warning-mode summary
+        run: ./gradlew --console=plain :app:assembleRelease --warning-mode summary
         env:
-          METROLIST_APPLICATION_ID: com.metrolist.music
+          METROLIST_APPLICATION_ID: com.auramusic.music
           METROLIST_APP_NAME: AuraMusic Nightly
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
           PULL_REQUEST: "false"
@@ -387,7 +363,7 @@ jobs:
           HAS_KEYSTORE: ${{ secrets.KEYSTORE != '' }}
         uses: ilharp/sign-android-release@v2.0.0
         with:
-          releaseDir: app/build/outputs/apk/gms/release/
+          releaseDir: app/build/outputs/apk/release/
           signingKey: ${{ secrets.KEYSTORE }}
           keyAlias: ${{ secrets.KEY_ALIAS }}
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -396,17 +372,22 @@ jobs:
 
       - name: Move signed APK
         run: |
-          OUTPUT_DIR="app/build/outputs/apk/gms/release"
+          OUTPUT_DIR="app/build/outputs/apk/release"
           mkdir -p "$OUTPUT_DIR/out"
-          TARGET_NAME="AuraMusic-with-Google-Cast.apk"
-          APK_FILE=$(find "$OUTPUT_DIR" -maxdepth 1 -name "*-signed.apk" -o -name "*-unsigned-signed.apk" -o -name "*.apk" | head -1)
+          TARGET_NAME="AuraMusic.apk"
+          APK_FILE=$(find "$OUTPUT_DIR" -maxdepth 1 \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" -o -name "*.apk" \) | head -1)
+          if [ -z "$APK_FILE" ]; then
+            echo "No APK found in $OUTPUT_DIR"
+            ls -la "$OUTPUT_DIR"
+            exit 1
+          fi
           cp "$APK_FILE" "$OUTPUT_DIR/out/$TARGET_NAME"
 
       - name: Upload Nightly Artifact
         uses: actions/upload-artifact@v6
         with:
-          name: app-nightly-gms
-          path: app/build/outputs/apk/gms/release/out/*.apk
+          name: app-nightly
+          path: app/build/outputs/apk/release/out/*.apk
 
   publish-nightly:
     name: Publish Nightly Prerelease
@@ -418,7 +399,7 @@ jobs:
       - name: Download Nightly APK
         uses: actions/download-artifact@v7
         with:
-          name: app-nightly-gms
+          name: app-nightly
           path: nightly
 
       - name: Publish Nightly Release
@@ -444,7 +425,7 @@ jobs:
           fi
 
           gh release create nightly \
-            nightly/AuraMusic-with-Google-Cast.apk \
+            nightly/AuraMusic.apk \
             --target "$GITHUB_SHA" \
             --title "AuraMusic Nightly" \
             --notes-file nightly-notes.md \

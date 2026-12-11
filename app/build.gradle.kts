@@ -65,6 +65,13 @@ android {
         buildConfigField("Boolean", "CAST_AVAILABLE", "false")
         buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
         buildConfigField("String", "FLAVOR", "\"foss\"")
+
+        val isReleaseTask = gradle.startParameter.taskNames.any {
+            it.contains("release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+        }
+        if (!isReleaseTask) {
+            resourceConfigurations += listOf("en")
+        }
     }
 
     sourceSets {
@@ -150,7 +157,10 @@ android {
     }
 
     androidResources {
-        generateLocaleConfig = true
+        val isReleaseTask = gradle.startParameter.taskNames.any {
+            it.contains("release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)
+        }
+        generateLocaleConfig = isReleaseTask
     }
 
     packaging {
@@ -170,6 +180,14 @@ android {
             excludes += "META-INF/INDEX.LIST"
             excludes += "META-INF/io.netty.versions.properties"
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.packaging.resources.excludes.add("/com/atilika/kuromoji/ipadic/**")
+        variant.packaging.resources.excludes.add("**/com/atilika/kuromoji/ipadic/**")
+        variant.packaging.resources.excludes.add("com/atilika/kuromoji/ipadic/*.bin")
     }
 }
 
@@ -239,7 +257,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.util)
-    debugImplementation(libs.compose.ui.tooling)
+    // debugImplementation(libs.compose.ui.tooling)
     implementation(libs.compose.animation)
     implementation(libs.compose.reorderable)
 

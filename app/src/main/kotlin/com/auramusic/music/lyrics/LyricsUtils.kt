@@ -361,9 +361,9 @@ object LyricsUtils {
         "Ѓ", "ѓ", "Ѕ", "ѕ", "Ќ", "ќ"
     )
 
-    // Lazy initialized Tokenizer
-    private val kuromojiTokenizer: Tokenizer by lazy {
-        Tokenizer()
+    // Lazy initialized Tokenizer (nullable so lightweight debug builds without IPADIC data never crash)
+    private val kuromojiTokenizer: Tokenizer? by lazy {
+        runCatching { Tokenizer() }.getOrNull()
     }
 
     private val HEX_ENTITY_REGEX = "&#x([0-9a-fA-F]+);".toRegex()
@@ -868,7 +868,8 @@ object LyricsUtils {
     } */
 
     suspend fun romanizeJapanese(text: String): String = withContext(Dispatchers.Default) {
-        val tokens = kuromojiTokenizer.tokenize(text)
+        val tokenizer = kuromojiTokenizer ?: return@withContext katakanaToRomaji(text)
+        val tokens = tokenizer.tokenize(text)
         val romanizedTokens = tokens.mapIndexed { index, token ->
             val currentReading = if (token.reading.isNullOrEmpty() || token.reading == "*") {
                 token.surface

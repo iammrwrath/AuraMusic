@@ -1067,4 +1067,17 @@
     <string name="import_backup_subtitle">Restore from AuraMusic or Metrolist</string>
     <string name="import_legacy_backup_badge">1-Tap</string>
     <string name="restore_legacy_notice">Legacy com.metrolist.music backup detected — songs, playlists, play counts, and preferences will migrate cleanly into AuraMusic.</string>
+    <string name="home_hub_title">Jump In</string>
+    <string name="home_quick_play_title">Tap to Play</string>
+    <string name="home_filter_for_you">For You</string>
+    <string name="home_filter_releases">Releases</string>
+    <string name="home_filter_picks">Picks</string>
+    <string name="home_tile_liked_sub">Favorites ready offline</string>
+    <string name="home_tile_downloads_sub">Saved on device</string>
+    <string name="home_tile_top_played_sub">Your most replayed</string>
+    <string name="home_tile_new_releases_sub">Fresh albums &amp; EPs</string>
+    <string name="home_tile_charts_sub">Trending worldwide</string>
+    <string name="home_tile_moods_sub">Vibes, focus &amp; genres</string>
+    <string name="home_tile_account_sub">YouTube Music sync</string>
+    <string name="home_tile_signin_sub">Connect YouTube Music</string>
 </resources>
