@@ -61,6 +61,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -100,6 +101,7 @@ class HomeViewModel @Inject constructor(
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
     val isRandomizing = MutableStateFlow(false)
+    val homeLoadError = MutableStateFlow(false)
 
     private val quickPicksEnum = context.dataStore.data.map {
         it[QuickPicksKey].toEnum(QuickPicks.QUICK_PICKS)
@@ -485,12 +487,24 @@ class HomeViewModel @Inject constructor(
         communityPlaylists.value = playlists.shuffled()
     }
 
+    private suspend fun ensureVisitorData() {
+        if (!YouTube.visitorData.isNullOrBlank()) return
+        val fetched = withTimeoutOrNull(4_000L) {
+            YouTube.visitorData().getOrNull()
+        }
+        if (!fetched.isNullOrBlank()) {
+            YouTube.visitorData = fetched
+        }
+    }
+
     private suspend fun load() {
         isLoading.value = true
+        homeLoadError.value = false
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
         val fromTimeStamp = LocalDateTime.now().minusWeeks(2)
+        var homeFailed = false
 
         // Phase 1: Load essential sections in parallel — local DB (fast) + YouTube home page.
         // isLoading is set to false as soon as all Phase 1 tasks complete so the UI appears quickly.
@@ -513,18 +527,24 @@ class HomeViewModel @Inject constructor(
             }
 
             launch(Dispatchers.IO) {
+                ensureVisitorData()
                 YouTube.home().onSuccess { page ->
-                    homePage.value = page.copy(
-                        sections = page.sections.mapNotNull { section ->
-                            val filtered = section.items
-                                .filterOutNulls()
-                                .filterExplicit(hideExplicit)
-                                .filterVideoSongs(hideVideoSongs)
-                                .filterYoutubeShorts(hideYoutubeShorts)
-                            if (filtered.isEmpty()) null else section.copy(items = filtered)
-                        }
-                    )
-                }.onFailure { reportException(it) }
+                    val filteredSections = page.sections.mapNotNull { section ->
+                        val filtered = section.items
+                            .filterOutNulls()
+                            .filterExplicit(hideExplicit)
+                            .filterVideoSongs(hideVideoSongs)
+                            .filterYoutubeShorts(hideYoutubeShorts)
+                        if (filtered.isEmpty()) null else section.copy(items = filtered)
+                    }
+                    homePage.value = page.copy(sections = filteredSections)
+                    if (filteredSections.isNotEmpty()) {
+                        homeLoadError.value = false
+                    }
+                }.onFailure {
+                    homeFailed = true
+                    reportException(it)
+                }
             }
 
             if (YouTube.cookie != null) {
@@ -535,6 +555,10 @@ class HomeViewModel @Inject constructor(
 
         allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
             .filter { it is Song || it is Album }
+        if (homeFailed && homePage.value?.sections.isNullOrEmpty()) {
+            homeLoadError.value = true
+            isHomeDataLoaded = false
+        }
         isLoading.value = false
 
         // Phase 2: Heavy multi-request operations — run in background without blocking the UI.
@@ -543,11 +567,16 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { getCommunityPlaylists() }
 
         viewModelScope.launch(Dispatchers.IO) {
+            ensureVisitorData()
             YouTube.explore().onSuccess { page ->
+                val filteredReleases = page.newReleaseAlbums.filterOutNulls().filterExplicit(hideExplicit)
                 explorePage.value = page.copy(
-                    newReleaseAlbums = page.newReleaseAlbums.filterOutNulls().filterExplicit(hideExplicit),
+                    newReleaseAlbums = filteredReleases,
                     moodAndGenres = page.moodAndGenres.filterOutNulls()
                 )
+                if (filteredReleases.isNotEmpty()) {
+                    homeLoadError.value = false
+                }
             }.onFailure { reportException(it) }
         }
 
@@ -736,6 +765,7 @@ class HomeViewModel @Inject constructor(
         if (isRefreshing.value) return
         isRefreshing.value = true
         viewModelScope.launch(Dispatchers.IO) {
+            ensureVisitorData()
             // If a chip is selected, reload the chip's content instead of the default home
             val currentChip = selectedChip.value
             if (currentChip != null) {
@@ -752,6 +782,7 @@ class HomeViewModel @Inject constructor(
                     )
                 }
             } else {
+                isHomeDataLoaded = true
                 load()
             }
             isRefreshing.value = false

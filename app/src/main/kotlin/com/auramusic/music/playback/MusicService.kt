@@ -1081,9 +1081,12 @@ class MusicService :
                 Timber.tag("MusicService").i("Player recreated with AudioTrackPlaybackParams: $useAudioTrackParams")
             }
 
-        // Initialize Discord RPC manager (rehydrates token, reconnects gateway)
-        if (!DiscordRpcManager.isInitialized()) {
-            DiscordRpcManager.init(this@MusicService)
+        // Initialize Discord RPC manager off the main thread so AndroidKeyStore keygen
+        // and DataStore reads never block service startup or first-frame rendering.
+        scope.launch(Dispatchers.IO) {
+            if (!DiscordRpcManager.isInitialized()) {
+                DiscordRpcManager.init(this@MusicService)
+            }
         }
 
         dataStore.data

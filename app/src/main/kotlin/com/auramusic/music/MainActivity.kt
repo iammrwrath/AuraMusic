@@ -316,33 +316,41 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        // Start the playback service explicitly once so it can outlive binding.
-        // Re-issuing startForegroundService() while an existing service instance is already
-        // running can trigger "did not then call startForeground" on some Android 9 devices
-        // when the framework expects a fresh foreground promotion for that start request.
-        if (!MusicService.isRunning) {
-            val serviceIntent = Intent(this, MusicService::class.java)
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    ContextCompat.startForegroundService(this, serviceIntent)
-                } else {
-                    startService(serviceIntent)
-                }
-            } catch (e: ForegroundServiceStartNotAllowedException) {
-                Timber.w(e, "Cannot start foreground service from background")
-            } catch (e: IllegalStateException) {
-                Timber.w(e, "Failed to start foreground service")
+        // Defer starting and binding MusicService until after the first frame is posted
+        // so Compose renders immediately without blocking on ExoPlayer/DataStore/MediaSession init.
+        window.decorView.post {
+            if (isDestroyed || isFinishing || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                return@post
             }
-        }
 
-        // Bind to service - if already bound, this is a no-op but ensures we stay connected
-        if (!isServiceBound) {
-            bindService(
-                Intent(this, MusicService::class.java),
-                serviceConnection,
-                BIND_AUTO_CREATE,
-            )
-            isServiceBound = true
+            // Start the playback service explicitly once so it can outlive binding.
+            // Re-issuing startForegroundService() while an existing service instance is already
+            // running can trigger "did not then call startForeground" on some Android 9 devices
+            // when the framework expects a fresh foreground promotion for that start request.
+            if (!MusicService.isRunning) {
+                val serviceIntent = Intent(this, MusicService::class.java)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        ContextCompat.startForegroundService(this, serviceIntent)
+                    } else {
+                        startService(serviceIntent)
+                    }
+                } catch (e: ForegroundServiceStartNotAllowedException) {
+                    Timber.w(e, "Cannot start foreground service from background")
+                } catch (e: IllegalStateException) {
+                    Timber.w(e, "Failed to start foreground service")
+                }
+            }
+
+            // Bind to service - if already bound, this is a no-op but ensures we stay connected
+            if (!isServiceBound) {
+                bindService(
+                    Intent(this, MusicService::class.java),
+                    serviceConnection,
+                    BIND_AUTO_CREATE,
+                )
+                isServiceBound = true
+            }
         }
     }
 
@@ -396,7 +404,7 @@ class MainActivity : FragmentActivity() {
 
         // Request highest available display refresh rate (e.g. 90Hz / 120Hz) matching current resolution
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display?.let { disp ->
+            runCatching { display }.getOrNull()?.let { disp ->
                 val currentMode = disp.mode
                 val modes = disp.supportedModes
                 val matching = modes.filter {
@@ -562,11 +570,12 @@ class MainActivity : FragmentActivity() {
         LaunchedEffect(enableHighRefreshRate) {
             val window = this@MainActivity.window
             val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                this@MainActivity.display ?: window.windowManager.defaultDisplay
+                runCatching { this@MainActivity.display }.getOrNull()
+                    ?: runCatching { window.windowManager.defaultDisplay }.getOrNull()
             } else {
                 @Suppress("DEPRECATION")
-                window.windowManager.defaultDisplay
-            }
+                runCatching { window.windowManager.defaultDisplay }.getOrNull()
+            } ?: return@LaunchedEffect
             val modes = display.supportedModes
             val currentMode = display.mode
             val matchingModes = modes.filter {

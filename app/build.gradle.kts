@@ -163,6 +163,10 @@ android {
         generateLocaleConfig = isReleaseTask
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = false

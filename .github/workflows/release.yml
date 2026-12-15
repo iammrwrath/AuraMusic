@@ -105,7 +105,7 @@ jobs:
     needs: check-version
     if: needs.check-version.outputs.version_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@v6
@@ -119,7 +119,8 @@ jobs:
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
-          cache-read-only: true
+          cache-read-only: false
+          cache-encryption-key: ${{ secrets.GRADLE_CACHE_KEY }}
           cache-cleanup: on-success
 
       - name: Grant execute permission for gradlew
@@ -144,7 +145,37 @@ jobs:
           fi
 
       - name: Build Release APK
-        run: ./gradlew --console=plain :app:assembleRelease --warning-mode summary
+        shell: bash
+        run: |
+          set -o pipefail
+          MAX_ATTEMPTS=4
+          BACKOFF_SECONDS=(20 45 90)
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "::group::Gradle Release Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
+            if ./gradlew --console=plain :app:assembleRelease --warning-mode summary \
+              --max-workers=2 \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=60000 \
+              -Dorg.gradle.internal.repository.max.retries=5 \
+              -Dorg.gradle.internal.repository.initial.backoff=2000 \
+              2>&1 | tee "$LOG_FILE"; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            EXIT_CODE=${PIPESTATUS[0]}
+            echo "::endgroup::"
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "status code 429|Too Many Requests|Repository MavenRepo is disabled|Could not GET|Could not HEAD|Connection reset|Read timed out|status code 50[234]" "$LOG_FILE"; then
+              SLEEP_FOR="${BACKOFF_SECONDS[$((ATTEMPT - 1))]}"
+              echo "::warning::Transient dependency resolution / HTTP 429 error on attempt $ATTEMPT/$MAX_ATTEMPTS. Retrying in ${SLEEP_FOR}s..."
+              sleep "$SLEEP_FOR"
+            else
+              exit "$EXIT_CODE"
+            fi
+          done
         env:
           METROLIST_APPLICATION_ID: com.auramusic.music
           METROLIST_APP_NAME: AuraMusic
@@ -309,7 +340,7 @@ jobs:
     needs: check-version
     if: needs.check-version.outputs.version_changed == 'false' && github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
 
@@ -322,6 +353,7 @@ jobs:
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
+          cache-read-only: false
           cache-encryption-key: ${{ secrets.GRADLE_CACHE_KEY }}
           cache-cleanup: on-success
 
@@ -347,7 +379,37 @@ jobs:
           fi
 
       - name: Build Nightly Release APK
-        run: ./gradlew --console=plain :app:assembleRelease --warning-mode summary
+        shell: bash
+        run: |
+          set -o pipefail
+          MAX_ATTEMPTS=4
+          BACKOFF_SECONDS=(20 45 90)
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "::group::Gradle Nightly Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
+            if ./gradlew --console=plain :app:assembleRelease --warning-mode summary \
+              --max-workers=2 \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=60000 \
+              -Dorg.gradle.internal.repository.max.retries=5 \
+              -Dorg.gradle.internal.repository.initial.backoff=2000 \
+              2>&1 | tee "$LOG_FILE"; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            EXIT_CODE=${PIPESTATUS[0]}
+            echo "::endgroup::"
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "status code 429|Too Many Requests|Repository MavenRepo is disabled|Could not GET|Could not HEAD|Connection reset|Read timed out|status code 50[234]" "$LOG_FILE"; then
+              SLEEP_FOR="${BACKOFF_SECONDS[$((ATTEMPT - 1))]}"
+              echo "::warning::Transient dependency resolution / HTTP 429 error on attempt $ATTEMPT/$MAX_ATTEMPTS. Retrying in ${SLEEP_FOR}s..."
+              sleep "$SLEEP_FOR"
+            else
+              exit "$EXIT_CODE"
+            fi
+          done
         env:
           METROLIST_APPLICATION_ID: com.auramusic.music
           METROLIST_APP_NAME: AuraMusic Nightly

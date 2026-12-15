@@ -17,16 +17,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
@@ -132,6 +137,8 @@ fun HomeScreen(
     val allLocalItems by viewModel.allLocalItems.collectAsStateWithLifecycle()
     val allYtItems by viewModel.allYtItems.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val homeLoadError by viewModel.homeLoadError.collectAsStateWithLifecycle()
     val accountName by viewModel.accountName.collectAsStateWithLifecycle()
     val wrappedState by viewModel.wrappedManager.state.collectAsStateWithLifecycle()
 
@@ -544,7 +551,7 @@ fun HomeScreen(
             }
 
             // 3. Single Compact 1-Tap Play Grid (tabbed in place — no stacked carousels)
-            if (displayedGridItems.isNotEmpty() || speedDialItems.isNotEmpty() || newReleases.isNotEmpty()) {
+            if (displayedGridItems.isNotEmpty() || speedDialItems.isNotEmpty() || newReleases.isNotEmpty() || isLoading || isRefreshing || homeLoadError) {
                 item(key = "home_quick_play_header", span = { GridItemSpan(maxLineSpan) }) {
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         BentoSectionHeader(
@@ -581,36 +588,97 @@ fun HomeScreen(
                     }
                 }
 
-                items(
-                    items = displayedGridItems,
-                    key = { "home_quick_tile_${activePlayTab.name}_${it.id}" },
-                ) { item ->
-                    val subtitle = when (item) {
-                        is SongItem -> item.artists.joinToString { ArtistNameAliases.resolve(artistNameAliases, it.id, it.name) }
-                        is AlbumItem -> item.artists?.joinToString { ArtistNameAliases.resolve(artistNameAliases, it.id, it.name) }
-                            ?: item.year?.toString()
-                        is PlaylistItem -> item.author?.name ?: item.songCountText
-                        is ArtistItem -> stringResource(R.string.filter_artists)
-                        is PodcastItem -> item.author?.name
-                        is EpisodeItem -> item.author?.name
+                if (displayedGridItems.isNotEmpty()) {
+                    items(
+                        items = displayedGridItems,
+                        key = { "home_quick_tile_${activePlayTab.name}_${it.id}" },
+                    ) { item ->
+                        val subtitle = when (item) {
+                            is SongItem -> item.artists.joinToString { ArtistNameAliases.resolve(artistNameAliases, it.id, it.name) }
+                            is AlbumItem -> item.artists?.joinToString { ArtistNameAliases.resolve(artistNameAliases, it.id, it.name) }
+                                ?: item.year?.toString()
+                            is PlaylistItem -> item.author?.name ?: item.songCountText
+                            is ArtistItem -> stringResource(R.string.filter_artists)
+                            is PodcastItem -> item.author?.name
+                            is EpisodeItem -> item.author?.name
+                        }
+                        val isActive = when (item) {
+                            is SongItem -> item.id == mediaMetadata?.id
+                            is AlbumItem -> item.browseId == mediaMetadata?.album?.id
+                            else -> false
+                        }
+                        MediaGridTile(
+                            title = item.title,
+                            subtitle = subtitle,
+                            thumbnailUrl = item.thumbnail,
+                            isCircularArtwork = item is ArtistItem,
+                            isActive = isActive,
+                            isPlaying = isPlaying,
+                            onClick = { launchYtItem(item, playDirectly = item is SongItem || item is EpisodeItem) },
+                            onLongClick = { showYtItemMenu(item) },
+                            onPlayClick = { launchYtItem(item, playDirectly = true) },
+                            testTag = "home_quick_play_${item.id}",
+                        )
                     }
-                    val isActive = when (item) {
-                        is SongItem -> item.id == mediaMetadata?.id
-                        is AlbumItem -> item.browseId == mediaMetadata?.album?.id
-                        else -> false
+                } else if (isLoading || isRefreshing) {
+                    item(key = "home_quick_play_loading", span = { GridItemSpan(maxLineSpan) }) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_quick_play_loading_card"),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = stringResource(R.string.home_quick_play_loading),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    MediaGridTile(
-                        title = item.title,
-                        subtitle = subtitle,
-                        thumbnailUrl = item.thumbnail,
-                        isCircularArtwork = item is ArtistItem,
-                        isActive = isActive,
-                        isPlaying = isPlaying,
-                        onClick = { launchYtItem(item, playDirectly = item is SongItem || item is EpisodeItem) },
-                        onLongClick = { showYtItemMenu(item) },
-                        onPlayClick = { launchYtItem(item, playDirectly = true) },
-                        testTag = "home_quick_play_${item.id}",
-                    )
+                } else {
+                    item(key = "home_quick_play_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_quick_play_empty_card"),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.home_quick_play_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                FilledTonalButton(
+                                    onClick = { viewModel.refresh() },
+                                    modifier = Modifier.testTag("home_quick_play_retry"),
+                                ) {
+                                    Text(text = stringResource(R.string.retry))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

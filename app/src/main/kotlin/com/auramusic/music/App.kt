@@ -95,8 +95,9 @@ class App :
         Timber.plant(FlightRecorder.tree)
         InnerTubeXPlayer.initialize(this)
 
-        // Pre-read Coil cache size on background to avoid runBlocking in newImageLoader
+        // Pre-read Coil cache size and verify launcher component state on background thread
         applicationScope.launch(Dispatchers.IO) {
+            com.auramusic.music.utils.IconUtils.ensureLauncherEnabled(this@App)
             cachedCoilCacheSize = dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
         }
 

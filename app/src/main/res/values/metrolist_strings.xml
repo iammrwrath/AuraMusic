@@ -1080,4 +1080,6 @@
     <string name="home_tile_moods_sub">Vibes, focus &amp; genres</string>
     <string name="home_tile_account_sub">YouTube Music sync</string>
     <string name="home_tile_signin_sub">Connect YouTube Music</string>
+    <string name="home_quick_play_loading">Loading your music feed…</string>
+    <string name="home_quick_play_empty">Could not load music feed right now.</string>
 </resources>

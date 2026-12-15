@@ -72,7 +72,37 @@ jobs:
           key: ${{ steps.pr_keystore.outputs.cache-primary-key }}
 
       - name: Build Debug APK
-        run: ./gradlew --console=plain :app:assembleDebug --warning-mode summary
+        shell: bash
+        run: |
+          set -o pipefail
+          MAX_ATTEMPTS=4
+          BACKOFF_SECONDS=(20 45 90)
+          LOG_FILE="$(mktemp)"
+          trap 'rm -f "$LOG_FILE"' EXIT
+
+          for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "::group::Gradle PR Debug Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
+            if ./gradlew --console=plain :app:assembleDebug --warning-mode summary \
+              --max-workers=2 \
+              -Dorg.gradle.internal.http.connectionTimeout=60000 \
+              -Dorg.gradle.internal.http.socketTimeout=60000 \
+              -Dorg.gradle.internal.repository.max.retries=5 \
+              -Dorg.gradle.internal.repository.initial.backoff=2000 \
+              2>&1 | tee "$LOG_FILE"; then
+              echo "::endgroup::"
+              exit 0
+            fi
+            EXIT_CODE=${PIPESTATUS[0]}
+            echo "::endgroup::"
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && grep -qE "status code 429|Too Many Requests|Repository MavenRepo is disabled|Could not GET|Could not HEAD|Connection reset|Read timed out|status code 50[234]" "$LOG_FILE"; then
+              SLEEP_FOR="${BACKOFF_SECONDS[$((ATTEMPT - 1))]}"
+              echo "::warning::Transient dependency resolution / HTTP 429 error on attempt $ATTEMPT/$MAX_ATTEMPTS. Retrying in ${SLEEP_FOR}s..."
+              sleep "$SLEEP_FOR"
+            else
+              exit "$EXIT_CODE"
+            fi
+          done
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           METROLIST_APPLICATION_ID: com.auramusic.music.pr.p${{ github.event.number }}
