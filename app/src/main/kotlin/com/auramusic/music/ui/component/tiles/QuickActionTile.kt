@@ -72,8 +72,8 @@ fun QuickActionTile(
 
     Surface(
         shape = RoundedCornerShape(BentoTileRadius),
-        color = resolvedContainer.copy(alpha = if (enabled) 1f else 0.45f),
-        contentColor = resolvedContent.copy(alpha = if (enabled) 1f else 0.5f),
+        color = if (enabled) resolvedContainer else resolvedContainer.copy(alpha = resolvedContainer.alpha * 0.45f),
+        contentColor = if (enabled) resolvedContent else resolvedContent.copy(alpha = resolvedContent.alpha * 0.5f),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 64.dp)
