@@ -8,11 +8,14 @@ typealias Thumbnail = com.metrolist.innertubex.models.Thumbnail
 typealias Thumbnails = com.metrolist.innertubex.models.Thumbnails
 
 @Serializable
+sealed class Endpoint
+
+@Serializable
 data class BrowseEndpoint(
     val browseId: String,
     val params: String? = null,
     val browseEndpointContextSupportedConfigs: BrowseEndpointContextSupportedConfigs? = null,
-) {
+) : Endpoint() {
     val isArtistEndpoint: Boolean
         get() = browseId.startsWith("UC") ||
             browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType ==
@@ -35,7 +38,20 @@ data class BrowseEndpoint(
         @Serializable
         data class BrowseEndpointContextMusicConfig(
             val pageType: String,
-        )
+        ) {
+            companion object {
+                const val MUSIC_PAGE_TYPE_ALBUM = "MUSIC_PAGE_TYPE_ALBUM"
+                const val MUSIC_PAGE_TYPE_AUDIOBOOK = "MUSIC_PAGE_TYPE_AUDIOBOOK"
+                const val MUSIC_PAGE_TYPE_PLAYLIST = "MUSIC_PAGE_TYPE_PLAYLIST"
+                const val MUSIC_PAGE_TYPE_ARTIST = "MUSIC_PAGE_TYPE_ARTIST"
+                const val MUSIC_PAGE_TYPE_USER_CHANNEL = "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                const val MUSIC_PAGE_TYPE_TRACK_LYRICS = "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+                const val MUSIC_PAGE_TYPE_TRACK_RELATED = "MUSIC_PAGE_TYPE_TRACK_RELATED"
+                const val MUSIC_PAGE_TYPE_LIBRARY_ARTIST = "MUSIC_PAGE_TYPE_LIBRARY_ARTIST"
+                const val MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE = "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE"
+                const val MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE = "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+            }
+        }
     }
 }
 
@@ -47,7 +63,7 @@ data class WatchEndpoint(
     val params: String? = null,
     val index: Int? = null,
     val watchEndpointMusicSupportedConfigs: WatchEndpointMusicSupportedConfigs? = null,
-) {
+) : Endpoint() {
     @Serializable
     data class WatchEndpointMusicSupportedConfigs(
         val watchEndpointMusicConfig: WatchEndpointMusicConfig,
@@ -109,6 +125,101 @@ data class Run(
     val text: String,
     val navigationEndpoint: RunNavigationEndpoint? = null,
 )
+
+@Serializable
+data class Runs(
+    val runs: List<Run>? = null,
+)
+
+@Serializable
+data class FeedbackEndpoint(
+    val feedbackToken: String,
+) : Endpoint()
+
+@Serializable
+data class DefaultServiceEndpoint(
+    var subscribeEndpoint: SubscribeEndpoint? = null,
+    var feedbackEndpoint: FeedbackEndpoint? = null,
+) : Endpoint() {
+    @Serializable
+    data class SubscribeEndpoint(
+        val channelIds: List<String>,
+        val params: String? = null,
+    ) : Endpoint()
+}
+
+@Serializable
+data class ToggledServiceEndpoint(
+    var feedbackEndpoint: FeedbackEndpoint? = null,
+) : Endpoint()
+
+@Serializable
+data class SearchEndpoint(
+    val params: String? = null,
+    val query: String,
+) : Endpoint()
+
+@Serializable
+data class QueueAddEndpoint(
+    val queueInsertPosition: String,
+    val queueTarget: QueueTarget,
+) : Endpoint() {
+    @Serializable
+    data class QueueTarget(
+        val videoId: String? = null,
+        val playlistId: String? = null,
+    )
+}
+
+@Serializable
+data class ShareEntityEndpoint(
+    val serializedShareEntity: String,
+) : Endpoint()
+
+fun List<Run>.splitBySeparator(): List<List<Run>> {
+    val res = mutableListOf<List<Run>>()
+    var tmp = mutableListOf<Run>()
+    forEach { run ->
+        if (run.text.trim() == "•") {
+            res.add(tmp)
+            tmp = mutableListOf()
+        } else {
+            tmp.add(run)
+        }
+    }
+    res.add(tmp)
+    return res
+}
+
+fun <T> List<T>.oddElements(): List<T> = filterIndexed { index, _ -> index % 2 == 0 }
+
+fun List<Run>.splitArtistsByConjunction(): List<Run> {
+    val result = mutableListOf<Run>()
+    val words = ArtistConjunctions.conjunctions
+    val conjunctionPattern = Regex(
+        if (words.isNotEmpty()) " (${words.joinToString("|") { Regex.escape(it) }}) | & "
+        else " & ",
+        RegexOption.IGNORE_CASE
+    )
+    forEach { run ->
+        val text = run.text
+        if (text.contains(conjunctionPattern)) {
+            val parts = text.split(conjunctionPattern)
+            parts.forEachIndexed { index, part ->
+                if (part.isNotBlank()) {
+                    result.add(Run(part.trim(), if (index == 0) run.navigationEndpoint else null))
+                }
+            }
+        } else if (text.trim().equals("&", ignoreCase = true) ||
+            text.trim().equals("•") ||
+            words.any { text.trim().equals(it, ignoreCase = true) }
+        ) {
+        } else {
+            result.add(run)
+        }
+    }
+    return result
+}
 
 object ArtistConjunctions {
     @Volatile

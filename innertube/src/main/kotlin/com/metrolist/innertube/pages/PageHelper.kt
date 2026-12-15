@@ -7,7 +7,6 @@ import com.metrolist.innertube.models.Run
 import com.metrolist.innertube.models.splitArtistsByConjunction
 import com.metrolist.innertube.models.splitBySeparator
 import com.metrolist.innertube.utils.parseTime
-import timber.log.Timber
 
 object PageHelper {
     // Icon types for library management (YouTube changed these in Feb 2026)
@@ -205,7 +204,7 @@ object PageHelper {
 
     fun extractDuration(runs: List<Run>?): Int? =
         runs.orEmpty().firstNotNullOfOrNull { run ->
-            run.text.trim().takeIf { it.isDurationText() }?.parseTime()
+            run.text.trim().takeIf { it.isDurationText() }?.let { parseTime(it) }
         }
 
     private fun Run.isArtistRun(): Boolean {

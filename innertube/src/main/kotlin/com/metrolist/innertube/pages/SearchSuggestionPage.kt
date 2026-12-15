@@ -89,7 +89,7 @@ object SearchSuggestionPage {
                             id = it.navigationEndpoint?.browseEndpoint?.browseId!!,
                         )
                     },
-                    duration = secondaryLine?.lastOrNull()?.firstOrNull()?.text?.parseTime(),
+                    duration = parseTime(secondaryLine?.lastOrNull()?.firstOrNull()?.text),
                     publishDateText = secondaryLine?.getOrNull(dateIndex)?.firstOrNull()?.text,
                     thumbnail = renderer.thumbnail?.getThumbnailUrl() ?: return null,
                     endpoint = renderer.overlay
