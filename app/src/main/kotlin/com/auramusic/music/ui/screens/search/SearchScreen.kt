@@ -337,7 +337,6 @@ fun SearchScreen(
                                 title = stringResource(R.string.charts),
                                 subtitle = stringResource(R.string.trending),
                                 iconRes = R.drawable.trending_up,
-                                accentColor = MaterialTheme.colorScheme.tertiary,
                                 onClick = { navController.navigate("charts_screen") },
                                 testTag = "search_tile_charts",
                                 modifier = Modifier.weight(1f),
@@ -353,7 +352,6 @@ fun SearchScreen(
                             BentoHubTile(
                                 title = stringResource(R.string.mood_and_genres),
                                 iconRes = R.drawable.explore_outlined,
-                                accentColor = MaterialTheme.colorScheme.secondary,
                                 onClick = { navController.navigate("mood_and_genres") },
                                 testTag = "search_tile_moods",
                                 modifier = Modifier.weight(1f),

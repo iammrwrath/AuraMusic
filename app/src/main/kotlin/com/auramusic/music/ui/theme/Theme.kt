@@ -33,7 +33,7 @@ val DefaultThemeColor = Color(0xFFED5564)
 val NothingThemeColor = Color(0xFFD71921)
 
 val LocalNothingTheme = staticCompositionLocalOf { false }
-val LocalAppFont = staticCompositionLocalOf { AppFont.SYSTEM }
+val LocalAppFont = staticCompositionLocalOf { AppFont.NOTHING_HYBRID }
 
 @Composable
 fun MetrolistTheme(
@@ -41,7 +41,7 @@ fun MetrolistTheme(
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
     nothingTheme: Boolean = false,
-    appFont: AppFont = AppFont.SYSTEM,
+    appFont: AppFont = AppFont.NOTHING_HYBRID,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -71,15 +71,29 @@ fun MetrolistTheme(
                 onPrimary = Color.White,
                 primaryContainer = Color(0xFF2A1012),
                 onPrimaryContainer = Color(0xFFFFDAD9),
+                secondary = Color(0xFFD4D4D8),
+                onSecondary = Color(0xFF141414),
+                secondaryContainer = Color(0xFF222224),
+                onSecondaryContainer = Color(0xFFEAEAEA),
+                tertiary = Color(0xFFA1A1AA),
+                onTertiary = Color(0xFF141414),
+                tertiaryContainer = Color(0xFF1E1E20),
+                onTertiaryContainer = Color(0xFFE4E4E7),
                 surface = Color.Black,
                 onSurface = Color(0xFFEEEEEE),
                 background = Color.Black,
                 onBackground = Color(0xFFEEEEEE),
                 surfaceVariant = Color(0xFF141414),
                 onSurfaceVariant = Color(0xFFB0B0B0),
+                surfaceContainerLowest = Color(0xFF060606),
+                surfaceContainerLow = Color(0xFF0D0D0D),
                 surfaceContainer = Color(0xFF121212),
                 surfaceContainerHigh = Color(0xFF1A1A1A),
-                surfaceContainerHighest = Color(0xFF222222),
+                surfaceContainerHighest = Color(0xFF242424),
+                surfaceTint = Color.Transparent,
+                inverseSurface = Color(0xFFEEEEEE),
+                inverseOnSurface = Color(0xFF121212),
+                inversePrimary = Color(0xFFD71921),
                 outline = Color(0xFF2E2E2E),
                 outlineVariant = Color(0xFF1F1F1F),
             )

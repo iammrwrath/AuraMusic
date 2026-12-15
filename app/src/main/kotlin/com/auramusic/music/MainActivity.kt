@@ -629,7 +629,7 @@ class MainActivity : FragmentActivity() {
         val userDensityScale by rememberPreference(DensityScaleKey, defaultValue = 1f)
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val nothingTheme by rememberPreference(NothingThemeKey, defaultValue = false)
-        val appFontName by rememberPreference(AppFontKey, defaultValue = AppFont.SYSTEM.name)
+        val appFontName by rememberPreference(AppFontKey, defaultValue = AppFont.NOTHING_HYBRID.name)
         val appFont = remember(appFontName) { AppFont.fromName(appFontName) }
         val pureBlack =
             remember(pureBlackEnabled, useDarkTheme, nothingTheme) {

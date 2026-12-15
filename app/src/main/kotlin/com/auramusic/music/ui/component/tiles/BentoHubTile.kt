@@ -35,7 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.auramusic.music.constants.AppFont
+import com.auramusic.music.ui.theme.LocalAppFont
+import com.auramusic.music.ui.theme.LocalNothingTheme
 import com.auramusic.music.ui.theme.geistMonoFontFamily
+import com.auramusic.music.ui.theme.ndotFontFamily
 
 val BentoTileRadius = 16.dp
 val MediaCardRadius = 12.dp
@@ -52,6 +56,9 @@ fun BentoSectionHeader(
     onActionClick: (() -> Unit)? = null,
     actionLabel: String? = null,
 ) {
+    val useDotFont = LocalNothingTheme.current || LocalAppFont.current == AppFont.NOTHING_HYBRID
+    val badgeFontFamily = if (useDotFont) ndotFontFamily else geistMonoFontFamily
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -59,7 +66,10 @@ fun BentoSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
+        val useDotFont = LocalNothingTheme.current || LocalAppFont.current == AppFont.NOTHING_HYBRID
+    val badgeFontFamily = if (useDotFont) ndotFontFamily else geistMonoFontFamily
+
+    Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f),
@@ -67,8 +77,8 @@ fun BentoSectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
+                    fontWeight = if (useDotFont) FontWeight.Normal else FontWeight.Bold,
+                    letterSpacing = if (useDotFont) 0.4.sp else (-0.3).sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -82,7 +92,7 @@ fun BentoSectionHeader(
                     Text(
                         text = trailingBadge,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = geistMonoFontFamily,
+                            fontFamily = badgeFontFamily,
                             fontFeatureSettings = "tnum",
                             fontWeight = FontWeight.SemiBold,
                         ),
@@ -129,19 +139,18 @@ fun BentoHubTile(
     accentColor: Color? = null,
     testTag: String? = null,
 ) {
-    val containerColor = if (accentColor != null) {
-        accentColor.copy(alpha = 0.14f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    val useDotFont = LocalNothingTheme.current || LocalAppFont.current == AppFont.NOTHING_HYBRID
+    val badgeFontFamily = if (useDotFont) ndotFontFamily else geistMonoFontFamily
+
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val borderColor = if (accentColor != null) {
-        accentColor.copy(alpha = 0.32f)
+        accentColor.copy(alpha = 0.34f)
     } else {
         MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     }
-    val iconTint = accentColor ?: MaterialTheme.colorScheme.primary
+    val iconTint = accentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
     val iconContainer = if (accentColor != null) {
-        accentColor.copy(alpha = 0.2f)
+        accentColor.copy(alpha = 0.16f)
     } else {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
     }
@@ -194,7 +203,7 @@ fun BentoHubTile(
                         Text(
                             text = countBadge,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = geistMonoFontFamily,
+                                fontFamily = badgeFontFamily,
                                 fontFeatureSettings = "tnum",
                                 fontWeight = FontWeight.Bold,
                             ),
