@@ -87,8 +87,8 @@ fun <E> ChipsRow(
                     FilterChipDefaults.filterChipColors(
                         containerColor = Color(0xFF141414),
                         labelColor = Color.White,
-                        selectedContainerColor = Color(0xFFD71921).copy(alpha = 0.15f),
-                        selectedLabelColor = Color(0xFFD71921),
+                        selectedContainerColor = Color(0xFFE5D08F).copy(alpha = 0.15f),
+                        selectedLabelColor = Color(0xFFE5D08F),
                     )
                 } else {
                     FilterChipDefaults.filterChipColors(
@@ -98,7 +98,7 @@ fun <E> ChipsRow(
                 onClick = { onValueUpdate(value) },
                 shape = if (isNothing) RoundedCornerShape(20.dp) else RoundedCornerShape(16.dp),
                 border = if (isNothing) {
-                    BorderStroke(1.dp, if (selected) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f))
+                    BorderStroke(1.dp, if (selected) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f))
                 } else null
             )
 
@@ -219,8 +219,8 @@ fun <Int> ChoiceChipsRow(
                             FilterChipDefaults.filterChipColors(
                                 containerColor = Color(0xFF141414),
                                 labelColor = Color.White,
-                                selectedContainerColor = Color(0xFFD71921).copy(alpha = 0.15f),
-                                selectedLabelColor = Color(0xFFD71921),
+                                selectedContainerColor = Color(0xFFE5D08F).copy(alpha = 0.15f),
+                                selectedLabelColor = Color(0xFFE5D08F),
                             )
                         } else {
                             FilterChipDefaults.filterChipColors(
@@ -230,7 +230,7 @@ fun <Int> ChoiceChipsRow(
                         onClick = { onValueUpdate(value) },
                         shape = if (isNothing) RoundedCornerShape(20.dp) else RoundedCornerShape(16.dp),
                         border = if (isNothing) {
-                            BorderStroke(1.dp, if (selected) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f))
+                            BorderStroke(1.dp, if (selected) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f))
                         } else null
                     )
                 }

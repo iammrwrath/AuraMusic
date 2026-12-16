@@ -271,10 +271,12 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
-    val playerBackground by rememberEnumPreference(
+    val isNothing = LocalNothingTheme.current
+    val savedPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
         defaultValue = PlayerBackgroundStyle.DEFAULT,
     )
+    val playerBackground = if (isNothing) PlayerBackgroundStyle.DEFAULT else savedPlayerBackground
     val animatedCanvasWifiOnly by rememberPreference(
         key = AnimatedCanvasWifiOnlyKey,
         defaultValue = false,
@@ -291,7 +293,6 @@ fun BottomSheetPlayer(
         key = AudioQualityKey,
         defaultValue = AudioQuality.AUTO,
     )
-    val isNothing = LocalNothingTheme.current
 
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
@@ -1381,13 +1382,13 @@ fun BottomSheetPlayer(
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
                                             containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                            contentColor = if (isNothing) (if (isFavorite) Color(0xFFD71921) else Color.White) else iconButtonColor,
+                                            contentColor = if (isNothing) (if (isFavorite) Color(0xFFE5D08F) else Color.White) else iconButtonColor,
                                         ),
                                     modifier = Modifier
                                         .size(42.dp)
                                         .then(
                                             if (isNothing) Modifier.border(
-                                                BorderStroke(1.dp, if (isFavorite) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)),
+                                                BorderStroke(1.dp, if (isFavorite) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)),
                                                 CircleShape,
                                             ) else Modifier
                                         ),
@@ -1823,8 +1824,8 @@ fun BottomSheetPlayer(
                                 interactionSource = playPauseInteractionSource,
                                 colors =
                                     IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = if (isNothing) (if (effectiveIsPlaying) Color(0xFFD71921) else Color(0xFF141414)) else textButtonColor,
-                                        contentColor = if (isNothing) Color.White else iconButtonColor,
+                                        containerColor = if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.primary else Color(0xFF141414)) else textButtonColor,
+                                        contentColor = if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.onPrimary else Color.White) else iconButtonColor,
                                     ),
                                 modifier =
                                     Modifier
@@ -1833,7 +1834,7 @@ fun BottomSheetPlayer(
                                         .focusRequester(focusRequester)
                                         .then(
                                             if (isNothing) Modifier.border(
-                                                BorderStroke(1.5.dp, Color(0xFFD71921)),
+                                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                                                 RoundedCornerShape(50),
                                             ) else Modifier
                                         ),
@@ -1847,7 +1848,7 @@ fun BottomSheetPlayer(
                                             modifier = Modifier
                                                 .size(8.dp)
                                                 .clip(CircleShape)
-                                                .background(if (effectiveIsPlaying) Color.White else Color(0xFFD71921))
+                                                .background(if (effectiveIsPlaying) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                     }
@@ -1932,9 +1933,9 @@ fun BottomSheetPlayer(
                                         .then(
                                             if (isNothing) Modifier
                                                 .clip(CircleShape)
-                                                .background(if (isRepeatActive) Color(0xFFD71921).copy(alpha = 0.15f) else Color(0xFF141414))
+                                                .background(if (isRepeatActive) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isRepeatActive) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)),
+                                                    BorderStroke(1.dp, if (isRepeatActive) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)),
                                                     CircleShape,
                                                 )
                                             else Modifier
@@ -1947,7 +1948,7 @@ fun BottomSheetPlayer(
                                                 Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
                                                 else -> throw IllegalStateException()
                                             },
-                                        color = if (isNothing) (if (isRepeatActive) Color(0xFFD71921) else Color.White) else TextBackgroundColor,
+                                        color = if (isNothing) (if (isRepeatActive) Color(0xFFE5D08F) else Color.White) else TextBackgroundColor,
                                         modifier =
                                             Modifier
                                                 .size(if (isNothing) 26.dp else 32.dp)
@@ -2002,10 +2003,10 @@ fun BottomSheetPlayer(
                                     Modifier
                                         .size(72.dp)
                                         .clip(if (isNothing) CircleShape else RoundedCornerShape(playPauseRoundness))
-                                        .background(if (isNothing) (if (effectiveIsPlaying) Color(0xFFD71921) else Color(0xFF141414)) else textButtonColor)
+                                        .background(if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.primary else Color(0xFF141414)) else textButtonColor)
                                         .then(
                                             if (isNothing) Modifier.border(
-                                                BorderStroke(2.dp, Color(0xFFD71921)),
+                                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
                                                 CircleShape,
                                             ) else Modifier
                                         )
@@ -2047,7 +2048,7 @@ fun BottomSheetPlayer(
                                             },
                                         ),
                                     contentDescription = null,
-                                    colorFilter = ColorFilter.tint(if (isNothing) Color.White else iconButtonColor),
+                                    colorFilter = ColorFilter.tint(if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.onPrimary else Color.White) else iconButtonColor),
                                     modifier =
                                         Modifier
                                             .align(Alignment.Center)
@@ -2099,9 +2100,9 @@ fun BottomSheetPlayer(
                                         .then(
                                             if (isNothing) Modifier
                                                 .clip(CircleShape)
-                                                .background(if (isFavorite) Color(0xFFD71921).copy(alpha = 0.15f) else Color(0xFF141414))
+                                                .background(if (isFavorite) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414))
                                                 .border(
-                                                    BorderStroke(1.dp, if (isFavorite) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)),
+                                                    BorderStroke(1.dp, if (isFavorite) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)),
                                                     CircleShape,
                                                 )
                                             else Modifier
@@ -2109,7 +2110,7 @@ fun BottomSheetPlayer(
                                 ) {
                                     ResizableIconButton(
                                         icon = if (isFavorite) R.drawable.favorite else R.drawable.favorite_border,
-                                        color = if (isFavorite) Color(0xFFD71921) else if (isNothing) Color.White else TextBackgroundColor,
+                                        color = if (isFavorite) Color(0xFFE5D08F) else if (isNothing) Color.White else TextBackgroundColor,
                                         modifier =
                                             Modifier
                                                 .size(if (isNothing) 26.dp else 32.dp)

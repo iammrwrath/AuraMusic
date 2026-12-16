@@ -34,7 +34,7 @@ enum class AppFont(val labelRes: Int) {
     }
 }
 
-const val NothingRedColor = 0xFFD71921.toInt()
+const val NothingRedColor = 0xFFE5D08F.toInt()
 val MiniPlayerBackgroundStyleKey = stringPreferencesKey("miniPlayerBackgroundStyle")
 
 enum class MiniPlayerBackgroundStyle {

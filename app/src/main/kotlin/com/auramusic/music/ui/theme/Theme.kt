@@ -29,10 +29,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.auramusic.music.constants.AppFont
 
-val DefaultThemeColor = Color(0xFFED5564)
-val NothingThemeColor = Color(0xFFD71921)
+val DefaultThemeColor = Color(0xFFE5D08F)
+val NothingThemeColor = Color(0xFFE5D08F)
 
-val LocalNothingTheme = staticCompositionLocalOf { false }
+val LocalNothingTheme = staticCompositionLocalOf { true }
 val LocalAppFont = staticCompositionLocalOf { AppFont.NOTHING_HYBRID }
 
 @Composable
@@ -67,10 +67,10 @@ fun MetrolistTheme(
     val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, nothingTheme) {
         if (nothingTheme) {
             baseColorScheme.copy(
-                primary = Color(0xFFD71921),
-                onPrimary = Color.White,
-                primaryContainer = Color(0xFF2A1012),
-                onPrimaryContainer = Color(0xFFFFDAD9),
+                primary = Color(0xFFE5D08F),
+                onPrimary = Color(0xFF121212),
+                primaryContainer = Color(0xFF2B2516),
+                onPrimaryContainer = Color(0xFFF5E6B8),
                 secondary = Color(0xFFD4D4D8),
                 onSecondary = Color(0xFF141414),
                 secondaryContainer = Color(0xFF222224),
@@ -93,7 +93,7 @@ fun MetrolistTheme(
                 surfaceTint = Color.Transparent,
                 inverseSurface = Color(0xFFEEEEEE),
                 inverseOnSurface = Color(0xFF121212),
-                inversePrimary = Color(0xFFD71921),
+                inversePrimary = Color(0xFFE5D08F),
                 outline = Color(0xFF2E2E2E),
                 outlineVariant = Color(0xFF1F1F1F),
             )

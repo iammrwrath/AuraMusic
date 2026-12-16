@@ -338,8 +338,8 @@ fun AlbumScreen(
                                 }
                             },
                             shape = CircleShape,
-                            color = if (isNothing) (if (isLiked) Color(0xFFD71921).copy(alpha = 0.15f) else Color(0xFF141414)) else MaterialTheme.colorScheme.surfaceVariant,
-                            border = if (isNothing) BorderStroke(1.dp, if (isLiked) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)) else null,
+                            color = if (isNothing) (if (isLiked) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414)) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = if (isNothing) BorderStroke(1.dp, if (isLiked) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)) else null,
                             modifier = Modifier.size(48.dp),
                         ) {
                             Box(
@@ -358,7 +358,7 @@ fun AlbumScreen(
                                     contentDescription = stringResource(R.string.liked),
                                     tint =
                                         if (isNothing) {
-                                            if (isLiked) Color(0xFFD71921) else Color.White
+                                            if (isLiked) Color(0xFFE5D08F) else Color.White
                                         } else {
                                             if (isLiked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                         },

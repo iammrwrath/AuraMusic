@@ -519,7 +519,7 @@ private fun NewMiniPlayerPlayButton(
     val isMuted by playerConnection.isMuted.collectAsStateWithLifecycle()
     val isNothing = LocalNothingTheme.current
 
-    val effectivePrimaryColor = if (isNothing) Color(0xFFD71921) else primaryColor
+    val effectivePrimaryColor = if (isNothing) Color(0xFFE5D08F) else primaryColor
     val trackColor = if (isNothing) Color(0xFF222222) else outlineColor.copy(alpha = 0.2f)
     val strokeWidth = 3.dp
 
@@ -748,7 +748,7 @@ private fun LegacyMiniPlayer(
         }
 
     val isNothing = LocalNothingTheme.current
-    val primaryColor = if (isNothing) Color(0xFFD71921) else MaterialTheme.colorScheme.primary
+    val primaryColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primary
     val trackColor = if (isNothing) Color(0xFF222222) else MaterialTheme.colorScheme.surfaceVariant
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -946,8 +946,8 @@ private fun LegacyPlayPauseButton(
         modifier = if (isNothing) Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(if (effectiveIsPlaying) Color(0xFFD71921) else Color(0xFF141414))
-            .border(1.dp, Color(0xFFD71921), CircleShape)
+            .background(if (effectiveIsPlaying) Color(0xFFE5D08F) else Color(0xFF141414))
+            .border(1.dp, Color(0xFFE5D08F), CircleShape)
         else Modifier,
     ) {
         Icon(
@@ -1080,10 +1080,10 @@ private fun SubscribeButton(
                 .clip(CircleShape)
                 .border(
                     width = 1.dp,
-                    color = if (isNothing) (if (isSubscribed) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)) else (if (isSubscribed) primaryColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.3f)),
+                    color = if (isNothing) (if (isSubscribed) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)) else (if (isSubscribed) primaryColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.3f)),
                     shape = CircleShape,
                 ).background(
-                    color = if (isNothing) (if (isSubscribed) Color(0xFFD71921).copy(alpha = 0.15f) else Color(0xFF141414)) else (if (isSubscribed) primaryColor.copy(alpha = 0.1f) else Color.Transparent),
+                    color = if (isNothing) (if (isSubscribed) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414)) else (if (isSubscribed) primaryColor.copy(alpha = 0.1f) else Color.Transparent),
                     shape = CircleShape,
                 ).clickable {
                     database.transaction {
@@ -1108,7 +1108,7 @@ private fun SubscribeButton(
         Icon(
             painter = painterResource(if (isSubscribed) R.drawable.subscribed else R.drawable.subscribe),
             contentDescription = null,
-            tint = if (isNothing) (if (isSubscribed) Color(0xFFD71921) else Color.White) else (if (isSubscribed) primaryColor else onSurfaceColor.copy(alpha = 0.7f)),
+            tint = if (isNothing) (if (isSubscribed) Color(0xFFE5D08F) else Color.White) else (if (isSubscribed) primaryColor else onSurfaceColor.copy(alpha = 0.7f)),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -1137,17 +1137,17 @@ private fun FavoriteButton(
                 .clip(CircleShape)
                 .border(
                     width = 1.dp,
-                    color = if (isNothing) (if (isLiked) Color(0xFFD71921) else Color.White.copy(alpha = 0.22f)) else (if (isLiked) errorColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.3f)),
+                    color = if (isNothing) (if (isLiked) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)) else (if (isLiked) errorColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.3f)),
                     shape = CircleShape,
                 ).background(
-                    color = if (isNothing) (if (isLiked) Color(0xFFD71921).copy(alpha = 0.15f) else Color(0xFF141414)) else (if (isLiked) errorColor.copy(alpha = 0.1f) else Color.Transparent),
+                    color = if (isNothing) (if (isLiked) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414)) else (if (isLiked) errorColor.copy(alpha = 0.1f) else Color.Transparent),
                     shape = CircleShape,
                 ).clickable { playerConnection.service.toggleLike() },
     ) {
         Icon(
             painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
             contentDescription = null,
-            tint = if (isNothing) (if (isLiked) Color(0xFFD71921) else Color.White) else (if (isLiked) errorColor else onSurfaceColor.copy(alpha = 0.7f)),
+            tint = if (isNothing) (if (isLiked) Color(0xFFE5D08F) else Color.White) else (if (isLiked) errorColor else onSurfaceColor.copy(alpha = 0.7f)),
             modifier = Modifier.size(20.dp),
         )
     }

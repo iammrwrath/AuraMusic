@@ -99,7 +99,7 @@ data class ThemePalette(
 
 val PaletteColors = listOf(
     ThemePalette(R.string.palette_dynamic, Color.Transparent), // Sentinel for System/Dynamic colors
-    ThemePalette(R.string.palette_nothing_red, Color(0xFFD71921)), // Iconic Nothing Red
+    ThemePalette(R.string.palette_nothing_red, Color(0xFFE5D08F)), // Iconic Nothing Red
     ThemePalette(R.string.palette_crimson, Color(0xFFEC5464)), // Slightly shifted from DefaultThemeColor (0xFFED5564) to avoid conflict
     ThemePalette(R.string.palette_rose, Color(0xFFD81B60)),
     ThemePalette(R.string.palette_purple, Color(0xFF8E24AA)),
@@ -162,7 +162,7 @@ fun ThemeScreen(
         if (enabled) {
             onDarkModeChange(DarkMode.ON)
             onPureBlackChange(true)
-            handleColorSelection(Color(0xFFD71921))
+            handleColorSelection(Color(0xFFE5D08F))
         }
     }
 
@@ -438,7 +438,7 @@ fun ThemeControls(
                 colors = CardDefaults.cardColors(
                     containerColor = if (nothingTheme) Color(0xFF141414) else MaterialTheme.colorScheme.surfaceContainer
                 ),
-                border = BorderStroke(1.dp, if (nothingTheme) Color(0xFFD71921) else MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(1.dp, if (nothingTheme) Color(0xFFE5D08F) else MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Row(
                     modifier = Modifier
@@ -458,7 +458,7 @@ fun ThemeControls(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFFD71921))
+                                    .background(Color(0xFFE5D08F))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -481,7 +481,7 @@ fun ThemeControls(
                         onCheckedChange = onNothingThemeChange,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = Color(0xFFD71921),
+                            checkedTrackColor = Color(0xFFE5D08F),
                             uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                         )

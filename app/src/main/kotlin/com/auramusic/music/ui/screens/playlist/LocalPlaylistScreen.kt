@@ -1365,8 +1365,8 @@ fun LocalPlaylistHeader(
                         ),
                     )
                 },
-                color = if (isNothing) Color(0xFFD71921) else MaterialTheme.colorScheme.primary,
-                border = if (isNothing) BorderStroke(2.dp, Color(0xFFD71921)) else null,
+                color = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primary,
+                border = if (isNothing) BorderStroke(2.dp, Color(0xFFE5D08F)) else null,
                 shape = CircleShape,
                 modifier = Modifier.size(72.dp),
             ) {
