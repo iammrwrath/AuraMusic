@@ -387,6 +387,8 @@ class VideoPlayerManager(
                             Timber.tag(TAG).d("Preloaded video stream for $mediaId (target=$targetVideoId)")
                         }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.tag(TAG).w(e, "Failed to preload music video for $mediaId")
                 }
