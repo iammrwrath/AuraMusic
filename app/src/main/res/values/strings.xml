@@ -421,4 +421,22 @@
     <string name="lyrics_romanization_desc">Romanize non-Latin scripts line by line</string>
     <string name="about_and_updates">About &amp; updates</string>
     <string name="updates_and_diagnostics">Updates &amp; diagnostics</string>
+    <string name="status_ready">Ready</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="connected_apps">Connected apps</string>
+    <string name="wrapped_badge">Wrapped</string>
+    <string name="listen_together_joined_room">Joined room: %1$s</string>
+    <string name="listen_together_join_rejected">Join rejected: %1$s</string>
+    <string name="listen_together_wants_to_join">%1$s wants to join</string>
+    <string name="listen_together_kicked_reason">Kicked: %1$s</string>
+    <string name="listen_together_connection_error">Connection error: %1$s</string>
+    <string name="listen_together_server_error">Error: %1$s</string>
+    <string name="ai_track_badge">AI</string>
+    <string name="filter_ai_tracks">Filter out AI tracks</string>
+    <string name="filter_ai_tracks_desc">Hide likely AI-generated tracks and unofficial AI covers in search results</string>
+    <string name="blend_room_tastes">Blend Room Tastes</string>
+    <string name="blend_room_tastes_desc">Seed the live queue with up to 5 of your liked tracks — your private listening history is never shared</string>
+    <string name="blend_room_tastes_seeded">Blended %1$d tracks into the room queue</string>
+    <string name="blend_room_tastes_suggested">Suggested %1$d liked tracks for the room blend</string>
+    <string name="blend_room_tastes_empty">Like a few songs first to contribute to the room blend</string>
 </resources>

@@ -156,6 +156,7 @@ enum class LoudnessLevel(
 val VolumeBoostKey = floatPreferencesKey("volumeBoost")
 
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
+val FilterAiTracksKey = booleanPreferencesKey("filterAiTracks")
 val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
 val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhenRepeatAll")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")

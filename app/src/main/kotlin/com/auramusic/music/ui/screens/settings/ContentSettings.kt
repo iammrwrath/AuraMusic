@@ -67,6 +67,7 @@ import com.auramusic.music.constants.EnableKugouKey
 import com.auramusic.music.constants.EnableLrcLibKey
 import com.auramusic.music.constants.EnablePaxsenixKey
 import com.auramusic.music.constants.EnableLyricsPlus
+import com.auramusic.music.constants.FilterAiTracksKey
 import com.auramusic.music.constants.HideExplicitKey
 import com.auramusic.music.constants.HideVideoSongsKey
 import com.auramusic.music.constants.HideYoutubeShortsKey
@@ -112,6 +113,7 @@ fun ContentSettings(
     val (contentLanguage, onContentLanguageChange) = rememberPreference(key = ContentLanguageKey, defaultValue = "system")
     val (contentCountry, onContentCountryChange) = rememberPreference(key = ContentCountryKey, defaultValue = "system")
     val (hideExplicit, onHideExplicitChange) = rememberPreference(key = HideExplicitKey, defaultValue = false)
+    val (filterAiTracks, onFilterAiTracksChange) = rememberPreference(key = FilterAiTracksKey, defaultValue = false)
     val (hideVideoSongs, onHideVideoSongsChange) = rememberPreference(key = HideVideoSongsKey, defaultValue = false)
     val (hideYoutubeShorts, onHideYoutubeShortsChange) = rememberPreference(key = HideYoutubeShortsKey, defaultValue = false)
     val (showArtistDescription, onShowArtistDescriptionChange) = rememberPreference(key = ShowArtistDescriptionKey, defaultValue = true)
@@ -480,6 +482,27 @@ fun ContentSettings(
                         )
                     },
                     onClick = { onHideExplicitChange(!hideExplicit) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.discover_tune),
+                    title = { Text(stringResource(R.string.filter_ai_tracks)) },
+                    description = { Text(stringResource(R.string.filter_ai_tracks_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = filterAiTracks,
+                            onCheckedChange = onFilterAiTracksChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (filterAiTracks) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onFilterAiTracksChange(!filterAiTracks) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.slow_motion_video),

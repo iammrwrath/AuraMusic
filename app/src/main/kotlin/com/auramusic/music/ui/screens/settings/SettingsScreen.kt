@@ -249,8 +249,8 @@ fun SettingsScreen(
                 ),
                 SettingsHubTile(
                     id = "ai",
-                    title = stringResource(R.string.ai_playlist_generator),
-                    subtitle = stringResource(R.string.ai_playlist_generator_subtitle),
+                    title = stringResource(R.string.ai_settings),
+                    subtitle = stringResource(R.string.ai_settings_subtitle),
                     iconRes = R.drawable.discover_tune,
                     statusText = if (openRouterKey.isNotBlank()) statusActive else statusOff,
                     isStatusActive = openRouterKey.isNotBlank(),
@@ -298,7 +298,7 @@ fun SettingsScreen(
                     title = stringResource(R.string.listen_together),
                     subtitle = stringResource(R.string.listen_together_subtitle),
                     iconRes = R.drawable.group_filled,
-                    statusText = if (isListenTogetherActive) statusActive else "Ready",
+                    statusText = if (isListenTogetherActive) statusActive else stringResource(R.string.status_ready),
                     isStatusActive = isListenTogetherActive,
                     keywords = listOf("listen together", "room", "friends", "party", "sync", "social"),
                     onClick = { navController.navigate("settings/integrations/listen_together") },
@@ -306,7 +306,7 @@ fun SettingsScreen(
                 SettingsHubTile(
                     id = "integrations_auto",
                     title = if (hasAndroidAuto) stringResource(R.string.android_auto) else stringResource(R.string.integrations),
-                    subtitle = if (hasAndroidAuto) stringResource(R.string.settings_desc_android_auto) else "Connected apps",
+                    subtitle = if (hasAndroidAuto) stringResource(R.string.settings_desc_android_auto) else stringResource(R.string.connected_apps),
                     iconRes = if (hasAndroidAuto) R.drawable.ic_android_auto else R.drawable.integration,
                     statusText = if (hasAndroidAuto) statusActive else null,
                     isStatusActive = hasAndroidAuto,

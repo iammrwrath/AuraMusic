@@ -482,7 +482,7 @@ private fun NewMiniPlayer(
                 IconButton(
                     enabled = canSkipNext && !isListenTogetherGuest,
                     onClick = playerConnection::seekToNext,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.skip_next),
@@ -874,16 +874,17 @@ private fun LegacyMiniPlayer(
                 enabled = canSkipNext && !isListenTogetherGuest,
                 onClick = if (isListenTogetherGuest) ({}) else ({ playerConnection.seekToNext() }),
                 modifier = if (isNothing) Modifier
-                    .size(36.dp)
+                    .size(48.dp)
+                    .padding(6.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF141414))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                else Modifier,
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                else Modifier.size(48.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.skip_next),
-                    contentDescription = null,
-                    tint = if (isNothing) Color.White else MaterialTheme.colorScheme.onSurface,
+                    contentDescription = stringResource(R.string.next),
+                    tint = if (isNothing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
@@ -944,11 +945,12 @@ private fun LegacyPlayPauseButton(
             }
         },
         modifier = if (isNothing) Modifier
-            .size(36.dp)
+            .size(48.dp)
+            .padding(6.dp)
             .clip(CircleShape)
-            .background(if (effectiveIsPlaying) MaterialTheme.colorScheme.primary else Color(0xFF141414))
+            .background(if (effectiveIsPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
             .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
-        else Modifier,
+        else Modifier.size(48.dp),
     ) {
         Icon(
             painter =

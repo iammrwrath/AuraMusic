@@ -134,7 +134,7 @@ fun LibraryPlaylistsScreen(
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val database = LocalDatabase.current
-    val nothingTheme by rememberPreference(NothingThemeKey, defaultValue = false)
+    val nothingTheme by rememberPreference(NothingThemeKey, defaultValue = true)
     var isImporting by remember { mutableStateOf(false) }
 
     val m3uPickerLauncher = rememberLauncherForActivityResult(

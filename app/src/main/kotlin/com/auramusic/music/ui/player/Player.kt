@@ -1310,21 +1310,22 @@ fun BottomSheetPlayer(
                                 shape = if (isNothing) CircleShape else shareShape,
                                 colors =
                                     IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                        contentColor = if (isNothing) Color.White else iconButtonColor,
+                                        containerColor = if (isNothing) MaterialTheme.colorScheme.surfaceContainerHigh else textButtonColor,
+                                        contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else iconButtonColor,
                                     ),
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(48.dp)
+                                    .padding(3.dp)
                                     .then(
                                         if (isNothing) Modifier.border(
-                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                             CircleShape,
                                         ) else Modifier
                                     ),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.fullscreen),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.fullscreen),
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
@@ -1354,21 +1355,22 @@ fun BottomSheetPlayer(
                                     shape = if (isNothing) CircleShape else favShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                            contentColor = if (isNothing) Color.White else iconButtonColor,
+                                            containerColor = if (isNothing) MaterialTheme.colorScheme.surfaceContainerHigh else textButtonColor,
+                                            contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else iconButtonColor,
                                         ),
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(48.dp)
+                                        .padding(3.dp)
                                         .then(
                                             if (isNothing) Modifier.border(
-                                                BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                                 CircleShape,
                                             ) else Modifier
                                         ),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.more_horiz),
-                                        contentDescription = null,
+                                        contentDescription = stringResource(R.string.more_options),
                                         modifier = Modifier.size(24.dp),
                                     )
                                 }
@@ -1381,14 +1383,15 @@ fun BottomSheetPlayer(
                                     shape = if (isNothing) CircleShape else favShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = if (isNothing) Color(0xFF141414) else textButtonColor,
-                                            contentColor = if (isNothing) (if (isFavorite) MaterialTheme.colorScheme.primary else Color.White) else iconButtonColor,
+                                            containerColor = if (isNothing) MaterialTheme.colorScheme.surfaceContainerHigh else textButtonColor,
+                                            contentColor = if (isNothing) (if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) else iconButtonColor,
                                         ),
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(48.dp)
+                                        .padding(3.dp)
                                         .then(
                                             if (isNothing) Modifier.border(
-                                                BorderStroke(1.dp, if (isFavorite) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.22f)),
+                                                BorderStroke(1.dp, if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                                 CircleShape,
                                             ) else Modifier
                                         ),

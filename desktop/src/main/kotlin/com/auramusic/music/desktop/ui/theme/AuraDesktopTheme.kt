@@ -3,8 +3,12 @@ package com.auramusic.music.desktop.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+
+val LocalDesktopNothingTheme = staticCompositionLocalOf { true }
 
 val AuraPrimary = Color(0xFFFF2E56)
 val AuraPrimaryGlow = Color(0x40FF2E56)
@@ -45,11 +49,37 @@ val AuraDarkColorScheme = darkColorScheme(
 
 @Composable
 fun AuraDesktopTheme(
+    nothingMode: Boolean = true,
+    accentColor: Color = AuraPrimary,
     content: @Composable () -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = AuraDarkColorScheme,
-        content = content
-    )
+    val colorScheme = if (nothingMode) {
+        darkColorScheme(
+            primary = accentColor,
+            onPrimary = Color.Black,
+            primaryContainer = Color(0xFF1F1F1F),
+            onPrimaryContainer = Color.White,
+            secondary = accentColor,
+            onSecondary = Color.Black,
+            background = Color.Black,
+            onBackground = Color.White,
+            surface = Color.Black,
+            onSurface = Color.White,
+            surfaceVariant = Color(0xFF141414),
+            onSurfaceVariant = Color(0xFFAAAAAA),
+            outlineVariant = Color(0xFF2B2B2B),
+            error = Color(0xFFFF453A),
+            onError = Color.Black,
+        )
+    } else {
+        AuraDarkColorScheme.copy(primary = accentColor)
+    }
+
+    CompositionLocalProvider(LocalDesktopNothingTheme provides nothingMode) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content
+        )
+    }
 }
 

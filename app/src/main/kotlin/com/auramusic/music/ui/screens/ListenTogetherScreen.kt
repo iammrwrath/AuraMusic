@@ -95,6 +95,8 @@ import com.auramusic.music.listentogether.ConnectionState
 import com.auramusic.music.listentogether.JoinRequestPayload
 import com.auramusic.music.listentogether.ListenTogetherEvent
 import com.auramusic.music.listentogether.RoomRole
+import com.auramusic.music.listentogether.TrackInfo
+import kotlinx.coroutines.flow.firstOrNull
 import com.auramusic.music.listentogether.SuggestionReceivedPayload
 import com.auramusic.music.listentogether.UserInfo
 import com.auramusic.music.ui.component.DefaultDialog
@@ -200,7 +202,7 @@ fun ListenTogetherScreen(
                 selectedUserForMenu?.let { userId ->
                     selectedUsername?.let { username ->
                         listenTogetherManager.blockUser(username)
-                        listenTogetherManager.kickUser(userId, R.string.user_blocked_by_host.toString())
+                        listenTogetherManager.kickUser(userId, context.getString(R.string.user_blocked_by_host))
                     }
                 }
                 selectedUserForMenu = null
@@ -426,7 +428,7 @@ fun ListenTogetherScreen(
                 ) {
                     Icon(
                         painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.back),
                     )
                 }
             },
@@ -697,7 +699,7 @@ private fun RoomStatusCard(
                 Spacer(modifier = Modifier.height(16.dp))
                 val inviteLink =
                     remember(roomCode) {
-                        "https://metrolist.cc/listen?code=$roomCode"
+                        "https://auramusic.app/listen?code=$roomCode"
                     }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -741,6 +743,59 @@ private fun RoomStatusCard(
                     }
                 }
             }
+
+            // Opt-in Party Mode: Blend Room Tastes
+            Spacer(modifier = Modifier.height(12.dp))
+            val database = com.auramusic.music.LocalDatabase.current
+            val listenTogetherManager = com.auramusic.music.LocalListenTogetherManager.current
+            val blendScope = rememberCoroutineScope()
+            FilledTonalButton(
+                onClick = {
+                    blendScope.launch {
+                        val liked = database.likedSongs(
+                            com.auramusic.music.constants.SongSortType.CREATE_DATE,
+                            true,
+                        ).firstOrNull().orEmpty()
+                        val seed = liked.shuffled().take(5).map { song ->
+                            TrackInfo(
+                                id = song.song.id,
+                                title = song.song.title,
+                                artist = song.artists.joinToString(", ") { it.name },
+                                album = song.album?.title,
+                                duration = (song.song.duration.toLong().coerceAtLeast(180L)) * 1000L,
+                                thumbnail = song.song.thumbnailUrl,
+                            )
+                        }
+                        if (seed.isEmpty()) {
+                            Toast.makeText(context, R.string.blend_room_tastes_empty, Toast.LENGTH_SHORT).show()
+                        } else {
+                            val count = listenTogetherManager?.blendRoomTastes(seed) ?: 0
+                            val msgRes = if (isHost) {
+                                R.string.blend_room_tastes_seeded
+                            } else {
+                                R.string.blend_room_tastes_suggested
+                            }
+                            Toast.makeText(context, context.getString(msgRes, count), Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.discover_tune),
+                    contentDescription = stringResource(R.string.blend_room_tastes),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.blend_room_tastes))
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.blend_room_tastes_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

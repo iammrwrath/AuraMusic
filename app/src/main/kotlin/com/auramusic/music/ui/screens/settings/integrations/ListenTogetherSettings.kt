@@ -136,27 +136,27 @@ fun ListenTogetherSettings(navController: NavController) {
                 }
 
                 is ListenTogetherEvent.JoinApproved -> {
-                    Toast.makeText(context, "Joined room: ${event.roomCode}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_joined_room, event.roomCode), Toast.LENGTH_SHORT).show()
                 }
 
                 is ListenTogetherEvent.JoinRejected -> {
-                    Toast.makeText(context, "Join rejected: ${event.reason}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_join_rejected, event.reason), Toast.LENGTH_SHORT).show()
                 }
 
                 is ListenTogetherEvent.JoinRequestReceived -> {
-                    Toast.makeText(context, "${event.username} wants to join", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_wants_to_join, event.username), Toast.LENGTH_SHORT).show()
                 }
 
                 is ListenTogetherEvent.Kicked -> {
-                    Toast.makeText(context, "Kicked: ${event.reason}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_kicked_reason, event.reason), Toast.LENGTH_SHORT).show()
                 }
 
                 is ListenTogetherEvent.ConnectionError -> {
-                    Toast.makeText(context, "Connection error: ${event.error}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_connection_error, event.error), Toast.LENGTH_SHORT).show()
                 }
 
                 is ListenTogetherEvent.ServerError -> {
-                    Toast.makeText(context, "Error: ${event.message}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.listen_together_server_error, event.message), Toast.LENGTH_SHORT).show()
                 }
 
                 else -> {}
@@ -225,111 +225,29 @@ fun ListenTogetherSettings(navController: NavController) {
     }
 
     if (showCreateRoomDialog) {
-        var createUsername by rememberSaveable(showCreateRoomDialog) { mutableStateOf(username) }
-
-        DefaultDialog(
-            onDismiss = { showCreateRoomDialog = false },
-            icon = { Icon(painterResource(R.drawable.add), contentDescription = null) },
-            title = { Text(stringResource(R.string.listen_together_create_room)) },
-            buttons = {
-                TextButton(onClick = { showCreateRoomDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        val finalUsername = createUsername.trim()
-                        if (finalUsername.isNotBlank()) {
-                            username = finalUsername
-                            manager.createRoom(finalUsername)
-                            showCreateRoomDialog = false
-                        } else {
-                            Toast.makeText(context, R.string.error_username_empty, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    enabled = createUsername.trim().isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.create))
-                }
+        com.auramusic.music.ui.component.CreateRoomDialog(
+            initialUsername = username,
+            onCreate = { finalUsername ->
+                username = finalUsername
+                manager.createRoom(finalUsername)
+                showCreateRoomDialog = false
             },
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.listen_together_create_room_desc),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = createUsername,
-                    onValueChange = { createUsername = it },
-                    label = { Text(stringResource(R.string.listen_together_username)) },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.person), contentDescription = null)
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+            onDismiss = { showCreateRoomDialog = false },
+        )
     }
 
     if (showJoinRoomDialog) {
-        var joinUsername by rememberSaveable(showJoinRoomDialog) { mutableStateOf(username) }
-
-        DefaultDialog(
-            onDismiss = { showJoinRoomDialog = false },
-            icon = { Icon(painterResource(R.drawable.group_add), contentDescription = null) },
-            title = { Text(stringResource(R.string.listen_together_join_room)) },
-            buttons = {
-                TextButton(onClick = { showJoinRoomDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        val finalUsername = joinUsername.trim()
-                        if (finalUsername.isNotBlank() && roomCodeInput.length == 8) {
-                            username = finalUsername
-                            manager.joinRoom(roomCodeInput, finalUsername)
-                            showJoinRoomDialog = false
-                            roomCodeInput = ""
-                        } else {
-                            Toast.makeText(context, R.string.error_username_empty, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    enabled = joinUsername.trim().isNotBlank() && roomCodeInput.length == 8,
-                ) {
-                    Text(stringResource(R.string.join))
-                }
+        com.auramusic.music.ui.component.JoinRoomDialog(
+            initialUsername = username,
+            initialRoomCode = roomCodeInput,
+            onJoin = { code, finalUsername ->
+                username = finalUsername
+                manager.joinRoom(code, finalUsername)
+                showJoinRoomDialog = false
+                roomCodeInput = ""
             },
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedTextField(
-                    value = joinUsername,
-                    onValueChange = { joinUsername = it },
-                    label = { Text(stringResource(R.string.listen_together_username)) },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.person), contentDescription = null)
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = roomCodeInput,
-                    onValueChange = { roomCodeInput = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(8) },
-                    label = { Text(stringResource(R.string.listen_together_room_code)) },
-                    leadingIcon = {
-                        Icon(painterResource(R.drawable.key), contentDescription = null)
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+            onDismiss = { showJoinRoomDialog = false },
+        )
     }
 
     if (showLogsDialog) {

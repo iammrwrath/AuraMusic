@@ -156,7 +156,7 @@ fun ThemeScreen(
         onDynamicThemeChange(isDynamicColor)
     }
 
-    val (nothingTheme, onNothingThemeChangeRaw) = rememberPreference(NothingThemeKey, defaultValue = false)
+    val (nothingTheme, onNothingThemeChangeRaw) = rememberPreference(NothingThemeKey, defaultValue = true)
     val onNothingThemeChange: (Boolean) -> Unit = { enabled ->
         onNothingThemeChangeRaw(enabled)
         if (enabled) {

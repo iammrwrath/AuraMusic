@@ -22,7 +22,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import com.auramusic.music.desktop.data.DesktopPlaylistSortType
+import com.auramusic.music.desktop.ui.strings.DesktopStrings
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -80,6 +88,35 @@ fun LibraryScreen(
 
     var userPlaylists by remember { mutableStateOf<List<DesktopPlaylist>>(emptyList()) }
     var isLoadingPlaylists by remember { mutableStateOf(false) }
+    var selectedPlaylist by remember { mutableStateOf<DesktopPlaylist?>(null) }
+    var selectedPlaylistTracks by remember { mutableStateOf<List<DesktopTrack>>(emptyList()) }
+    var isLoadingPlaylistTracks by remember { mutableStateOf(false) }
+    var playlistLoadError by remember { mutableStateOf<String?>(null) }
+    var playlistSearchQuery by remember { mutableStateOf("") }
+    var playlistSortType by remember { mutableStateOf(DesktopPlaylistSortType.CREATE_DATE) }
+    var playlistSortDescending by remember { mutableStateOf(false) }
+
+    fun openPlaylist(playlist: DesktopPlaylist) {
+        selectedPlaylist = playlist
+        playlistSearchQuery = ""
+        playlistLoadError = null
+        if (playlist.tracks.isNotEmpty()) {
+            selectedPlaylistTracks = playlist.tracks
+            isLoadingPlaylistTracks = false
+        } else {
+            coroutineScope.launch {
+                isLoadingPlaylistTracks = true
+                try {
+                    selectedPlaylistTracks = YouTubeDesktopClient.getPlaylistTracks(playlist.id)
+                } catch (e: Exception) {
+                    selectedPlaylistTracks = emptyList()
+                    playlistLoadError = e.message ?: "Failed to load playlist tracks"
+                } finally {
+                    isLoadingPlaylistTracks = false
+                }
+            }
+        }
+    }
 
     fun loadPlaylists() {
         if (!userData.account.isLoggedIn) return
@@ -94,6 +131,172 @@ fun LibraryScreen(
         if (userData.account.isLoggedIn) {
             loadPlaylists()
         }
+    }
+
+    if (selectedPlaylist != null) {
+        val playlist = selectedPlaylist!!
+        val filteredAndSortedTracks = remember(
+            selectedPlaylistTracks,
+            playlistSearchQuery,
+            playlistSortType,
+            playlistSortDescending,
+        ) {
+            val filtered = if (playlistSearchQuery.isBlank()) {
+                selectedPlaylistTracks
+            } else {
+                selectedPlaylistTracks.filter { track ->
+                    track.title.contains(playlistSearchQuery, ignoreCase = true) ||
+                        track.artist.contains(playlistSearchQuery, ignoreCase = true)
+                }
+            }
+            val sorted = when (playlistSortType) {
+                DesktopPlaylistSortType.CREATE_DATE -> filtered
+                DesktopPlaylistSortType.NAME -> filtered.sortedBy { it.title.lowercase() }
+                DesktopPlaylistSortType.ARTIST -> filtered.sortedBy { it.artist.lowercase() }
+                DesktopPlaylistSortType.PLAY_TIME -> filtered.sortedBy { it.durationSeconds }
+            }
+            if (playlistSortDescending) sorted.reversed() else sorted
+        }
+
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(28.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+            ) {
+                IconButton(onClick = { selectedPlaylist = null }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = DesktopStrings.BACK_TO_LIBRARY,
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = playlist.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${filteredAndSortedTracks.size} tracks",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (filteredAndSortedTracks.isNotEmpty()) {
+                    Button(
+                        onClick = {
+                            DesktopAudioPlayer.playTrack(filteredAndSortedTracks.first(), filteredAndSortedTracks)
+                        },
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(DesktopStrings.PLAY_ALL)
+                    }
+                    Button(
+                        onClick = {
+                            val shuffled = filteredAndSortedTracks.shuffled()
+                            DesktopAudioPlayer.playTrack(shuffled.first(), shuffled)
+                        },
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(DesktopStrings.SHUFFLE_ALL)
+                    }
+                }
+            }
+
+            // In-Playlist Search & Client-Side Sort Controls
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            ) {
+                OutlinedTextField(
+                    value = playlistSearchQuery,
+                    onValueChange = { playlistSearchQuery = it },
+                    placeholder = { Text(DesktopStrings.FILTER_PLAYLIST_PLACEHOLDER) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                listOf(
+                    DesktopPlaylistSortType.CREATE_DATE to DesktopStrings.SORT_CREATE_DATE,
+                    DesktopPlaylistSortType.NAME to DesktopStrings.SORT_NAME,
+                    DesktopPlaylistSortType.ARTIST to DesktopStrings.SORT_ARTIST,
+                    DesktopPlaylistSortType.PLAY_TIME to DesktopStrings.SORT_PLAY_TIME,
+                ).forEach { (type, label) ->
+                    FilterChip(
+                        selected = playlistSortType == type,
+                        onClick = { playlistSortType = type },
+                        label = { Text(label) }
+                    )
+                }
+                IconButton(onClick = { playlistSortDescending = !playlistSortDescending }) {
+                    Icon(
+                        imageVector = if (playlistSortDescending) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                        contentDescription = if (playlistSortDescending) DesktopStrings.SORT_DESCENDING else DesktopStrings.SORT_ASCENDING,
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+            }
+
+            if (isLoadingPlaylistTracks) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            } else if (playlistLoadError != null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = playlistLoadError.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(onClick = { openPlaylist(playlist) }) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Retry")
+                        }
+                    }
+                }
+            } else if (filteredAndSortedTracks.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = DesktopStrings.NO_MATCHING_TRACKS,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(filteredAndSortedTracks) { track ->
+                        LibraryTrackRow(
+                            track = track,
+                            onPlay = {
+                                DesktopAudioPlayer.playTrack(track, filteredAndSortedTracks)
+                            },
+                            onRemove = null
+                        )
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(
@@ -262,14 +465,7 @@ fun LibraryScreen(
                     items(userPlaylists) { playlist ->
                         PlaylistCard(
                             playlist = playlist,
-                            onPlay = {
-                                coroutineScope.launch {
-                                    val tracks = YouTubeDesktopClient.getPlaylistTracks(playlist.id)
-                                    if (tracks.isNotEmpty()) {
-                                        DesktopAudioPlayer.playTrack(tracks.first(), tracks)
-                                    }
-                                }
-                            }
+                            onPlay = { openPlaylist(playlist) }
                         )
                     }
                 }

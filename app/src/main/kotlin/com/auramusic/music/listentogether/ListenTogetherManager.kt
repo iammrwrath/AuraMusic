@@ -2023,6 +2023,43 @@ class ListenTogetherManager
         }
 
         /**
+         * Opt-in Party Mode Taste Blending: seeds the shared live-editable queue
+         * with a small capped sample of liked tracks without exposing raw history.
+         * - Host: appends deduplicated tracks to the live queue (synced automatically)
+         *   and approves any pending guest suggestions to interleave tastes.
+         * - Guest: submits the opted-in tracks as suggestions for the host to blend.
+         */
+        fun blendRoomTastes(seedTracks: List<TrackInfo>): Int {
+            if (!isInRoom) return 0
+            val capped = seedTracks.distinctBy { it.id }.take(5)
+            if (capped.isEmpty()) return 0
+
+            return if (isHost) {
+                val conn = playerConnection ?: return 0
+                val mediaItems = capped.map { track ->
+                    com.auramusic.music.models.MediaMetadata(
+                        id = track.id,
+                        title = track.title,
+                        artists = listOf(com.auramusic.music.models.MediaMetadata.Artist(id = null, name = track.artist)),
+                        duration = (track.duration / 1000L).toInt().coerceAtLeast(0),
+                        thumbnailUrl = track.thumbnail,
+                        suggestedBy = track.suggestedBy,
+                    ).toMediaItem()
+                }
+                conn.addToQueue(mediaItems)
+                pendingSuggestions.value.take(5).forEach { suggestion ->
+                    client.approveSuggestion(suggestion.suggestionId)
+                }
+                capped.size
+            } else {
+                capped.forEach { track ->
+                    client.suggestTrack(track)
+                }
+                capped.size
+            }
+        }
+
+        /**
          * Reject a suggestion (host only)
          */
         fun rejectSuggestion(

@@ -66,6 +66,18 @@ import com.auramusic.music.desktop.ui.theme.AuraNeonGradient
 import com.auramusic.music.desktop.ui.theme.AuraPrimary
 import com.auramusic.music.desktop.ui.theme.AuraSurface
 import com.auramusic.music.desktop.ui.theme.AuraSurfaceGlass
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
+import com.auramusic.music.desktop.data.DesktopEqPreset
+import com.auramusic.music.desktop.ui.strings.DesktopStrings
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -74,6 +86,8 @@ fun DesktopPlayerBar(
     onToggleLyrics: () -> Unit,
     isQueueOpen: Boolean,
     onToggleQueue: () -> Unit,
+    isNowPlayingExpanded: Boolean = false,
+    onToggleNowPlaying: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -344,11 +358,188 @@ fun DesktopPlayerBar(
         }
 
         // Action Drawers & Volume (Right)
+        var showAudioMixMenu by remember { mutableStateOf(false) }
+        var sleepTimerMinutes by remember { mutableStateOf(0) }
+        androidx.compose.runtime.LaunchedEffect(sleepTimerMinutes) {
+            if (sleepTimerMinutes > 0) {
+                delay(sleepTimerMinutes * 60_000L)
+                DesktopAudioPlayer.pause()
+                sleepTimerMinutes = 0
+            }
+        }
+        val settings = userData.settings
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(280.dp)
+            modifier = Modifier.width(340.dp)
         ) {
+            // Expand / Collapse Now Playing
+            IconButton(
+                onClick = onToggleNowPlaying,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (isNowPlayingExpanded) AuraPrimary.copy(alpha = 0.2f) else Color.Transparent)
+            ) {
+                Icon(
+                    imageVector = if (isNowPlayingExpanded) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                    contentDescription = if (isNowPlayingExpanded) DesktopStrings.COLLAPSE_NOW_PLAYING else DesktopStrings.EXPAND_NOW_PLAYING,
+                    tint = if (isNowPlayingExpanded) AuraPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            // Progressive-disclosure Audio & Mix Popover (Automix DJ, EQ, ReplayGain, Speed/Pitch, Sleep Timer)
+            Box {
+                IconButton(
+                    onClick = { showAudioMixMenu = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (showAudioMixMenu || sleepTimerMinutes > 0) AuraPrimary.copy(alpha = 0.2f) else Color.Transparent)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = DesktopStrings.AUDIO_AND_MIX,
+                        tint = if (showAudioMixMenu || sleepTimerMinutes > 0) AuraPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showAudioMixMenu,
+                    onDismissRequest = { showAudioMixMenu = false },
+                    modifier = Modifier.width(320.dp).padding(12.dp)
+                ) {
+                    Text(
+                        text = DesktopStrings.AUDIO_AND_MIX,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Automix DJ / Crossfade
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(DesktopStrings.AUTOMIX_DJ, style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = settings.crossfadeEnabled,
+                            onCheckedChange = { enabled ->
+                                coroutineScope.launch {
+                                    DesktopStorage.updateSettings { it.copy(crossfadeEnabled = enabled) }
+                                }
+                            }
+                        )
+                    }
+
+                    // ReplayGain
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(DesktopStrings.REPLAY_GAIN, style = MaterialTheme.typography.bodySmall)
+                        Switch(
+                            checked = settings.replayGainEnabled,
+                            onCheckedChange = { enabled ->
+                                coroutineScope.launch {
+                                    DesktopStorage.updateSettings { it.copy(replayGainEnabled = enabled) }
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    // Equalizer Presets
+                    Text(DesktopStrings.EQUALIZER, style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        DesktopEqPreset.entries.forEach { preset ->
+                            FilterChip(
+                                selected = settings.eqPreset == preset.name,
+                                onClick = {
+                                    coroutineScope.launch {
+                                        DesktopStorage.updateSettings { it.copy(eqPreset = preset.name) }
+                                    }
+                                },
+                                label = { Text(preset.label, maxLines = 1) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    // Speed & Pitch
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "${DesktopStrings.SPEED}: ${"%.2f".format(settings.playbackSpeed)}x  •  ${DesktopStrings.PITCH}: ${"%.2f".format(settings.playbackPitch)}x",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        TextButton(onClick = {
+                            coroutineScope.launch {
+                                DesktopStorage.updateSettings { it.copy(playbackSpeed = 1.0f, playbackPitch = 1.0f) }
+                            }
+                        }) {
+                            Text(DesktopStrings.RESET)
+                        }
+                    }
+                    Slider(
+                        value = settings.playbackSpeed,
+                        onValueChange = { v ->
+                            coroutineScope.launch {
+                                DesktopStorage.updateSettings { it.copy(playbackSpeed = v) }
+                            }
+                        },
+                        valueRange = 0.5f..2.0f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Slider(
+                        value = settings.playbackPitch,
+                        onValueChange = { v ->
+                            coroutineScope.launch {
+                                DesktopStorage.updateSettings { it.copy(playbackPitch = v) }
+                            }
+                        },
+                        valueRange = 0.5f..2.0f,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    // Sleep Timer
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(DesktopStrings.SLEEP_TIMER, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    ) {
+                        listOf(0, 15, 30, 60).forEach { mins ->
+                            FilterChip(
+                                selected = sleepTimerMinutes == mins,
+                                onClick = { sleepTimerMinutes = mins },
+                                label = { Text(if (mins == 0) DesktopStrings.SLEEP_TIMER_OFF else "${mins}m") }
+                            )
+                        }
+                    }
+                }
+            }
             // Lyrics Toggle
             IconButton(
                 onClick = onToggleLyrics,

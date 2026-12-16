@@ -42,6 +42,7 @@ fun AuraMusicDesktopApp() {
         var isSidebarManuallyToggled by remember { mutableStateOf<Boolean?>(null) }
         var isLyricsOpen by remember { mutableStateOf(false) }
         var isQueueOpen by remember { mutableStateOf(false) }
+        var isNowPlayingExpanded by remember { mutableStateOf(false) }
         var isLoginDialogOpen by remember { mutableStateOf(false) }
         var activeSearchQuery by remember { mutableStateOf("") }
 
@@ -178,9 +179,17 @@ fun AuraMusicDesktopApp() {
                     onToggleQueue = {
                         isQueueOpen = !isQueueOpen
                         if (isQueueOpen) isLyricsOpen = false
-                    }
+                    },
+                    isNowPlayingExpanded = isNowPlayingExpanded,
+                    onToggleNowPlaying = { isNowPlayingExpanded = !isNowPlayingExpanded }
                 )
             }
+
+            com.auramusic.music.desktop.ui.components.DesktopNowPlayingOverlay(
+                isExpanded = isNowPlayingExpanded,
+                onCollapse = { isNowPlayingExpanded = false },
+                modifier = Modifier.padding(bottom = 92.dp)
+            )
 
             // Account Sign-in Dialog
             LoginDialog(

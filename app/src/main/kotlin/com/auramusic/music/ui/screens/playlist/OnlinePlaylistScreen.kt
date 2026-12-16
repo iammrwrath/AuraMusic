@@ -143,17 +143,29 @@ fun OnlinePlaylistScreen(
 
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var sortType by rememberSaveable { mutableStateOf(com.auramusic.music.constants.SongSortType.CREATE_DATE) }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
 
     val filteredSongs =
-        remember(songs, query) {
-            if (query.text.isEmpty()) {
-                songs.mapIndexed { i, s -> i to s }
-            } else {
-                songs.mapIndexed { i, s -> i to s }.filter {
-                    it.second.title.contains(query.text, true) ||
-                        it.second.artists.fastAny { a -> a.name.contains(query.text, true) }
+        remember(songs, query, sortType, sortDescending) {
+            val base =
+                if (query.text.isEmpty()) {
+                    songs.mapIndexed { i, s -> i to s }
+                } else {
+                    songs.mapIndexed { i, s -> i to s }.filter {
+                        it.second.title.contains(query.text, true) ||
+                            it.second.artists.fastAny { a -> a.name.contains(query.text, true) }
+                    }
                 }
-            }
+            val sorted =
+                when (sortType) {
+                    com.auramusic.music.constants.SongSortType.CREATE_DATE -> base
+                    com.auramusic.music.constants.SongSortType.NAME -> base.sortedBy { it.second.title.lowercase() }
+                    com.auramusic.music.constants.SongSortType.ARTIST ->
+                        base.sortedBy { it.second.artists.firstOrNull()?.name?.lowercase().orEmpty() }
+                    com.auramusic.music.constants.SongSortType.PLAY_TIME -> base.sortedBy { it.second.duration ?: 0 }
+                }
+            if (sortDescending) sorted.reversed() else sorted
         }
 
     var inSelectMode by remember { mutableStateOf(false) }
@@ -259,6 +271,29 @@ fun OnlinePlaylistScreen(
                                 continuation = viewModel.continuation,
                                 isPodcastPlaylist = isPodcastPlaylist,
                                 modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+
+                    item(key = "sort_header") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 16.dp),
+                        ) {
+                            com.auramusic.music.ui.component.SortHeader(
+                                sortType = sortType,
+                                sortDescending = sortDescending,
+                                onSortTypeChange = { sortType = it },
+                                onSortDescendingChange = { sortDescending = it },
+                                sortTypeText = { type ->
+                                    when (type) {
+                                        com.auramusic.music.constants.SongSortType.CREATE_DATE -> R.string.sort_by_create_date
+                                        com.auramusic.music.constants.SongSortType.NAME -> R.string.sort_by_name
+                                        com.auramusic.music.constants.SongSortType.ARTIST -> R.string.sort_by_artist
+                                        com.auramusic.music.constants.SongSortType.PLAY_TIME -> R.string.sort_by_play_time
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

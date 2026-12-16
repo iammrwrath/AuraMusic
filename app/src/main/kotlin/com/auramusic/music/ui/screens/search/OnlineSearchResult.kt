@@ -130,6 +130,10 @@ fun OnlineSearchResult(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
+    val filterAiTracks by com.auramusic.music.utils.rememberPreference(
+        key = com.auramusic.music.constants.FilterAiTracksKey,
+        defaultValue = false,
+    )
     val coroutineScope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
@@ -497,8 +501,13 @@ fun OnlineSearchResult(
                                 NavigationTitle(summary.title)
                             }
 
+                            val visibleSummaryItems = if (filterAiTracks) {
+                                summary.items.filterNot { it is SongItem && com.auramusic.music.utils.AiTrackDetector.isLikelyAiTrack(it) }
+                            } else {
+                                summary.items
+                            }
                             itemsIndexed(
-                                items = summary.items,
+                                items = visibleSummaryItems,
                                 key = { index, item -> "${summary.title}/${item.id}/$index" },
                                 itemContent = { index, item -> ytItemContent(item) },
                             )
@@ -513,8 +522,17 @@ fun OnlineSearchResult(
                             }
                         }
                     } else {
+                        val visibleItems = itemsPage?.items.orEmpty()
+                            .distinctBy { it.id }
+                            .let { list ->
+                                if (filterAiTracks) {
+                                    list.filterNot { it is SongItem && com.auramusic.music.utils.AiTrackDetector.isLikelyAiTrack(it) }
+                                } else {
+                                    list
+                                }
+                            }
                         items(
-                            items = itemsPage?.items.orEmpty().distinctBy { it.id },
+                            items = visibleItems,
                             key = { "filtered_${it.id}" },
                             itemContent = ytItemContent,
                         )

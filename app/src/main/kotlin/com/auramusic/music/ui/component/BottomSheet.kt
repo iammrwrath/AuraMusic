@@ -108,7 +108,8 @@ fun BottomSheet(
                 )
             }
             .graphicsLayer {
-                val cornerRadius = if (!state.isExpanded) 16.dp.toPx() else 0f
+                val p = state.progress.coerceIn(0f, 1f)
+                val cornerRadius = (16.dp.toPx() * (1f - p)).coerceAtLeast(0f)
                 shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
                 clip = true
             }
@@ -136,7 +137,13 @@ fun BottomSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        alpha = ((state.progress - 0.15f) * 4).coerceIn(0f, 1f)
+                        val p = state.progress.coerceIn(0f, 1f)
+                        val eased = ((p - 0.1f) / 0.9f).coerceIn(0f, 1f)
+                        alpha = ((p - 0.12f) * 3.5f).coerceIn(0f, 1f)
+                        val morphScale = 0.94f + (0.06f * eased)
+                        scaleX = morphScale
+                        scaleY = morphScale
+                        translationY = (1f - eased) * 24.dp.toPx()
                     },
                 content = content
             )
@@ -147,7 +154,12 @@ fun BottomSheet(
                 modifier =
                 Modifier
                     .graphicsLayer {
-                        alpha = 1f - (state.progress * 4).coerceAtMost(1f)
+                        val p = state.progress.coerceIn(0f, 1f)
+                        alpha = (1f - (p * 3.5f)).coerceIn(0f, 1f)
+                        val miniScale = 1f + (0.04f * p)
+                        scaleX = miniScale
+                        scaleY = miniScale
+                        translationY = -p * 12.dp.toPx()
                     }.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,

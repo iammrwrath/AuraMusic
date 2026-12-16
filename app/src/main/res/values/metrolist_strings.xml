@@ -1024,6 +1024,8 @@
     <string name="your_album_plays">Your Plays</string>
     <string name="tracks_count_label">Tracks</string>
     <string name="duration_label">Duration</string>
+    <string name="ai_settings">AI Settings</string>
+    <string name="ai_settings_subtitle">API keys, model &amp; lyrics translation</string>
     <string name="ai_playlist_generator">AI Playlist</string>
     <string name="ai_playlist_generator_subtitle">Curate from a prompt</string>
     <string name="ai_playlist_prompt_hint">Describe a mood, vibe, or genre…</string>

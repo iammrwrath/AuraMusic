@@ -126,12 +126,8 @@ fun HomeQuickLaunchGrid(
                 }
             }
 
-            BentoHubTile(
-                title = stringResource(R.string.ai_playlist_generator),
-                subtitle = stringResource(R.string.ai_playlist_generator_subtitle),
-                iconRes = R.drawable.discover_tune,
+            AiPlaylistTile(
                 onClick = onAiPlaylistClick,
-                testTag = "home_tile_ai_playlist",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -140,28 +136,69 @@ fun HomeQuickLaunchGrid(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(GridGap),
         ) {
-            BentoHubTile(
-                title = stringResource(R.string.together),
-                subtitle = stringResource(R.string.listen_together_subtitle),
-                iconRes = R.drawable.group_filled,
-                countBadge = if (isListenTogetherActive) stringResource(R.string.status_active) else null,
-                accentColor = if (isListenTogetherActive) MaterialTheme.colorScheme.primary else null,
+            ListenTogetherTile(
+                isActive = isListenTogetherActive,
                 onClick = onListenTogetherClick,
-                testTag = "home_tile_listen_together",
                 modifier = Modifier.weight(1f),
             )
 
-            BentoHubTile(
-                title = stringResource(R.string.wrapped_and_stats),
-                subtitle = stringResource(R.string.wrapped_and_stats_subtitle),
-                iconRes = R.drawable.stats,
-                countBadge = if (isWrappedReady) "Wrapped" else null,
+            WrappedStatsTile(
+                isWrappedReady = isWrappedReady,
                 onClick = onWrappedStatsClick,
-                testTag = "home_tile_wrapped_stats",
                 modifier = Modifier.weight(1f),
             )
         }
     }
+}
+
+@Composable
+fun AiPlaylistTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BentoHubTile(
+        title = stringResource(R.string.ai_playlist_generator),
+        subtitle = stringResource(R.string.ai_playlist_generator_subtitle),
+        iconRes = R.drawable.discover_tune,
+        onClick = onClick,
+        testTag = "home_tile_ai_playlist",
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun ListenTogetherTile(
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BentoHubTile(
+        title = stringResource(R.string.together),
+        subtitle = stringResource(R.string.listen_together_subtitle),
+        iconRes = R.drawable.group_filled,
+        countBadge = if (isActive) stringResource(R.string.status_active) else null,
+        accentColor = if (isActive) MaterialTheme.colorScheme.primary else null,
+        onClick = onClick,
+        testTag = "home_tile_listen_together",
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun WrappedStatsTile(
+    isWrappedReady: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BentoHubTile(
+        title = stringResource(R.string.wrapped_and_stats),
+        subtitle = stringResource(R.string.wrapped_and_stats_subtitle),
+        iconRes = R.drawable.stats,
+        countBadge = if (isWrappedReady) stringResource(R.string.wrapped_badge) else null,
+        onClick = onClick,
+        testTag = "home_tile_wrapped_stats",
+        modifier = modifier,
+    )
 }
 
 /**

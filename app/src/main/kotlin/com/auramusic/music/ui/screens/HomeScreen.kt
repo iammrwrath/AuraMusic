@@ -486,35 +486,23 @@ fun HomeScreen(
             }
 
             item(key = "home_tile_ai_playlist") {
-                BentoHubTile(
-                    title = stringResource(R.string.ai_playlist_generator),
-                    subtitle = stringResource(R.string.ai_playlist_generator_subtitle),
-                    iconRes = R.drawable.discover_tune,
+                com.auramusic.music.ui.component.tiles.AiPlaylistTile(
                     onClick = { showAiPlaylistSheet = true },
-                    testTag = "home_tile_ai_playlist",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             item(key = "home_tile_listen_together") {
-                BentoHubTile(
-                    title = stringResource(R.string.together),
-                    subtitle = stringResource(R.string.listen_together_subtitle),
-                    iconRes = R.drawable.group_filled,
-                    countBadge = if (isListenTogetherActive) stringResource(R.string.status_active) else null,
-                    accentColor = if (isListenTogetherActive) MaterialTheme.colorScheme.primary else null,
+                com.auramusic.music.ui.component.tiles.ListenTogetherTile(
+                    isActive = isListenTogetherActive,
                     onClick = { navController.navigate("listen_together_from_topbar") },
-                    testTag = "home_tile_listen_together",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
 
             item(key = "home_tile_stats") {
-                BentoHubTile(
-                    title = stringResource(R.string.wrapped_and_stats),
-                    subtitle = stringResource(R.string.wrapped_and_stats_subtitle),
-                    iconRes = R.drawable.stats,
-                    countBadge = if (wrappedState.isDataReady) "Wrapped" else null,
+                com.auramusic.music.ui.component.tiles.WrappedStatsTile(
+                    isWrappedReady = wrappedState.isDataReady,
                     onClick = {
                         if (wrappedState.isDataReady) {
                             navController.navigate("wrapped")
@@ -522,7 +510,6 @@ fun HomeScreen(
                             navController.navigate("stats")
                         }
                     },
-                    testTag = "home_tile_wrapped_stats",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

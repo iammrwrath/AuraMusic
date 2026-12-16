@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -237,6 +239,7 @@ fun SearchScreen(
                 itemsIndexed(results, key = { index, track -> "${track.id}_$index" }) { index, track ->
                     val isTrackActive = currentTrack?.id == track.id
                     val isFav = userData.favorites.any { it.id == track.id }
+                    val isInPlaylist = userData.playlists.any { p -> p.tracks.any { it.id == track.id } }
                     val interactionSource = remember { MutableInteractionSource() }
                     val isHovered by interactionSource.collectIsHoveredAsState()
 
@@ -335,6 +338,24 @@ fun SearchScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        // Saved-in-Library & Playlist Membership Badges
+                        if (isFav) {
+                            Icon(
+                                imageVector = Icons.Default.LibraryMusic,
+                                contentDescription = com.auramusic.music.desktop.ui.strings.DesktopStrings.IN_LIBRARY,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier.padding(end = 6.dp).size(16.dp)
+                            )
+                        }
+                        if (isInPlaylist) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.PlaylistAddCheck,
+                                contentDescription = com.auramusic.music.desktop.ui.strings.DesktopStrings.IN_PLAYLIST,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(end = 6.dp).size(18.dp)
                             )
                         }
 

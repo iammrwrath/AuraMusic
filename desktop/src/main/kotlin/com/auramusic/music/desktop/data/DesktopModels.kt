@@ -59,6 +59,20 @@ enum class DesktopAudioQuality(val label: String, val itag: Int) {
     DATA_SAVER("Data Saver (64 kbps)", 249),
 }
 
+enum class DesktopPlaylistSortType {
+    CREATE_DATE,
+    NAME,
+    ARTIST,
+    PLAY_TIME,
+}
+
+enum class DesktopEqPreset(val label: String) {
+    FLAT("Flat"),
+    BASS_BOOST("Bass Boost"),
+    VOCAL("Vocal Clarity"),
+    STUDIO("Studio / FLAC"),
+}
+
 @Serializable
 data class DesktopUserSettings(
     val volume: Float = 0.8f,
@@ -66,6 +80,12 @@ data class DesktopUserSettings(
     val darkTheme: Boolean = true,
     val pureBlack: Boolean = false,
     val lyricsAutoScroll: Boolean = true,
+    val crossfadeEnabled: Boolean = false,
+    val crossfadeSeconds: Int = 5,
+    val eqPreset: String = "FLAT",
+    val replayGainEnabled: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
+    val playbackPitch: Float = 1.0f,
 )
 
 @Serializable
