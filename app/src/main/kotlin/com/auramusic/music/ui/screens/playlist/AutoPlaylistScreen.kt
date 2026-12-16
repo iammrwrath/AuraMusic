@@ -704,10 +704,10 @@ fun AutoPlaylistScreen(
                             ),
                         )
                     },
-                    containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+                    containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                     contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                     shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.shape,
-                    modifier = if (isNothing) Modifier.border(2.dp, Color(0xFFE5D08F), CircleShape) else Modifier,
+                    modifier = if (isNothing) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.upload),
@@ -967,8 +967,8 @@ private fun AutoPlaylistHeader(
                         ),
                     )
                 },
-                color = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primary,
-                border = if (isNothing) BorderStroke(2.dp, Color(0xFFE5D08F)) else null,
+                color = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                border = if (isNothing) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                 shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.size(72.dp),
             ) {

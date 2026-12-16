@@ -664,8 +664,8 @@ private fun OnlinePlaylistHeader(
                     }
                 },
                 shape = CircleShape,
-                color = if (isNothing) (if (isLiked) Color(0xFFE5D08F).copy(alpha = 0.15f) else Color(0xFF141414)) else MaterialTheme.colorScheme.surfaceVariant,
-                border = if (isNothing) BorderStroke(1.dp, if (isLiked) Color(0xFFE5D08F) else Color.White.copy(alpha = 0.22f)) else null,
+                color = if (isNothing) (if (isLiked) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color(0xFF141414)) else MaterialTheme.colorScheme.surfaceVariant,
+                border = if (isNothing) BorderStroke(1.dp, if (isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.22f)) else null,
                 modifier = Modifier.size(48.dp),
             ) {
                 Box(
@@ -680,7 +680,7 @@ private fun OnlinePlaylistHeader(
                         contentDescription = null,
                         tint =
                             if (isNothing) {
-                                if (isLiked) Color(0xFFE5D08F) else Color.White
+                                if (isLiked) MaterialTheme.colorScheme.primary else Color.White
                             } else {
                                 if (isLiked) {
                                     MaterialTheme.colorScheme.error
@@ -707,8 +707,8 @@ private fun OnlinePlaylistHeader(
                         )
                     }
                 },
-                color = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primary,
-                border = if (isNothing) BorderStroke(2.dp, Color(0xFFE5D08F)) else null,
+                color = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                border = if (isNothing) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                 shape = CircleShape,
                 modifier = Modifier.size(72.dp),
             ) {

@@ -574,8 +574,8 @@ private fun CachePlaylistHeader(
                         )
                     )
                 },
-                color = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primary,
-                border = if (isNothing) BorderStroke(2.dp, Color(0xFFE5D08F)) else null,
+                color = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary,
+                border = if (isNothing) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
                 shape = androidx.compose.foundation.shape.CircleShape,
                 modifier = Modifier.size(72.dp)
             ) {

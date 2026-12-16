@@ -528,7 +528,7 @@ fun LibraryMixScreen(
         FloatingActionButton(
             onClick = { showCreatePlaylistDialog = true },
             shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.shape,
-            containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+            containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
             contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier
                 .align(Alignment.BottomEnd)

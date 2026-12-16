@@ -159,10 +159,10 @@ private fun FABContent(
         }
         FloatingActionButton(
             onClick = onClick,
-            containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+            containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
             contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
             shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.shape,
-            modifier = if (isNothing) Modifier.border(2.dp, Color(0xFFE5D08F), CircleShape) else Modifier,
+            modifier = if (isNothing) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier,
         ) {
             Icon(
                 painter = painterResource(icon),

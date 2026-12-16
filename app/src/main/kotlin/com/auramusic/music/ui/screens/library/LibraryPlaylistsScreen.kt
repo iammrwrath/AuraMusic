@@ -637,7 +637,7 @@ fun LibraryPlaylistsScreen(
         // Always visible + button (no scroll hiding)
         FloatingActionButton(
             onClick = { showCreatePlaylistDialog = true },
-            containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+            containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
             contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
             shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.shape,
             modifier = Modifier
@@ -647,7 +647,7 @@ fun LibraryPlaylistsScreen(
                         .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                 )
                 .padding(16.dp)
-                .then(if (isNothing) Modifier.border(2.dp, Color(0xFFE5D08F), CircleShape) else Modifier)
+                .then(if (isNothing) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
         ) {
             Icon(
                 painter = painterResource(R.drawable.add),

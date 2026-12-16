@@ -986,9 +986,9 @@ fun ArtistScreen(
                 if (showLocalFab) {
                     androidx.compose.material3.SmallFloatingActionButton(
                         modifier = Modifier.padding(16.dp).offset(x = (-4).dp)
-                            .then(if (isNothing) Modifier.border(1.5.dp, Color(0xFFE5D08F), CircleShape) else Modifier),
+                            .then(if (isNothing) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
                         onClick = onPlayAllClick,
-                        containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+                        containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                         contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                         shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.smallShape,
                     ) {
@@ -1001,9 +1001,9 @@ fun ArtistScreen(
                 } else {
                     androidx.compose.material3.FloatingActionButton(
                         modifier = Modifier.padding(16.dp)
-                            .then(if (isNothing) Modifier.border(2.dp, Color(0xFFE5D08F), CircleShape) else Modifier),
+                            .then(if (isNothing) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier),
                         onClick = onPlayAllClick,
-                        containerColor = if (isNothing) Color(0xFFE5D08F) else MaterialTheme.colorScheme.primaryContainer,
+                        containerColor = if (isNothing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
                         contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                         shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.shape,
                     ) {

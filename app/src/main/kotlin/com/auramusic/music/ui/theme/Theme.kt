@@ -45,14 +45,14 @@ fun MetrolistTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val effectiveThemeColor = if (nothingTheme) NothingThemeColor else themeColor
+    val effectiveThemeColor = themeColor
     // Determine if system dynamic colors should be used (Android S+ and default theme color)
-    val useSystemDynamicColor = (!nothingTheme && effectiveThemeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+    val useSystemDynamicColor = (effectiveThemeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
     // Select the appropriate color scheme generation method
     val baseColorScheme = if (useSystemDynamicColor) {
         // Use standard Material 3 dynamic color functions for system wallpaper colors
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        if (nothingTheme || darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         // Use materialKolor only when a specific seed color is provided
         rememberDynamicColorScheme(
@@ -63,14 +63,10 @@ fun MetrolistTheme(
         )
     }
 
-    // Apply Nothing OS minimal palette or pureBlack modification
+    // Apply Nothing OS minimal monochrome surfaces while preserving dynamic wallpaper accent
     val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, nothingTheme) {
         if (nothingTheme) {
             baseColorScheme.copy(
-                primary = Color(0xFFE5D08F),
-                onPrimary = Color(0xFF121212),
-                primaryContainer = Color(0xFF2B2516),
-                onPrimaryContainer = Color(0xFFF5E6B8),
                 secondary = Color(0xFFD4D4D8),
                 onSecondary = Color(0xFF141414),
                 secondaryContainer = Color(0xFF222224),
@@ -93,7 +89,6 @@ fun MetrolistTheme(
                 surfaceTint = Color.Transparent,
                 inverseSurface = Color(0xFFEEEEEE),
                 inverseOnSurface = Color(0xFF121212),
-                inversePrimary = Color(0xFFE5D08F),
                 outline = Color(0xFF2E2E2E),
                 outlineVariant = Color(0xFF1F1F1F),
             )
