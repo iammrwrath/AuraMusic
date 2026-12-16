@@ -77,8 +77,8 @@ fun BentoSectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = if (useDotFont) FontWeight.Normal else FontWeight.Bold,
-                    letterSpacing = if (useDotFont) 0.4.sp else (-0.3).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = if (useDotFont) (-0.8).sp else (-0.3).sp,
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -94,7 +94,8 @@ fun BentoSectionHeader(
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = badgeFontFamily,
                             fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = if (useDotFont) (-0.5).sp else 0.sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -206,6 +207,7 @@ fun BentoHubTile(
                                 fontFamily = badgeFontFamily,
                                 fontFeatureSettings = "tnum",
                                 fontWeight = FontWeight.Bold,
+                                letterSpacing = if (useDotFont) (-0.5).sp else 0.sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
