@@ -4,15 +4,22 @@ name: AI Issue Solver (draft PR only)
 on:
   issues:
     types: [opened, labeled]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: "Issue number to analyze"
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: ai-fix-${{ github.event.issue.number }}
+  group: ai-fix-${{ github.event.issue.number || inputs.issue_number }}
 
 jobs:
   generate:
     if: >-
+      github.event_name == 'workflow_dispatch' ||
       (github.event.action == 'opened' &&
       (startsWith(github.event.issue.title, '[Bug]') || startsWith(github.event.issue.title, '[Crash]'))) ||
       (github.event.label.name == 'ai-fix' && github.event.sender.login == github.repository_owner)
@@ -20,7 +27,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      issues: read
       pull-requests: read
+    outputs:
+      has_patch: ${{ steps.validate.outputs.has_patch }}
+      issue_number: ${{ steps.issue_meta.outputs.issue_number }}
     steps:
       - name: Stop if 5 AI fixes are already waiting for review
         env:
@@ -29,18 +40,40 @@ jobs:
           open=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName \
             --jq '[.[] | select(.headRefName | startswith("fix/issue-"))] | length')
           test "$open" -lt 5
+      - name: Resolve issue metadata
+        id: issue_meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! [[ "$INPUT_ISSUE_NUMBER" =~ ^[0-9]+$ ]]; then
+              echo "::error::issue_number must be a positive integer."
+              exit 1
+            fi
+            gh issue view "$INPUT_ISSUE_NUMBER" -R "$GITHUB_REPOSITORY" --json number,title,body > "$RUNNER_TEMP/issue.json"
+            echo "issue_number=$INPUT_ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
+            echo "issue_json=$RUNNER_TEMP/issue.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "issue_number=$EVENT_ISSUE_NUMBER" >> "$GITHUB_OUTPUT"
+            echo "issue_json=" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Generate patch
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-4-hydrogen' }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: python3 .github/scripts/ai_issue_solver.py
+          ISSUE_NUMBER: ${{ steps.issue_meta.outputs.issue_number }}
+          ISSUE_JSON_PATH: ${{ steps.issue_meta.outputs.issue_json }}
+        run: python3 -u .github/scripts/ai_issue_solver.py
       - name: Allow only edits to existing or new Kotlin/Java sources
+        id: validate
         run: |
           rm -f ai_fix.patch ai_solution_summary.md
           git add -A
@@ -50,14 +83,21 @@ jobs:
               print "Blocked change: " $2; bad = 1 }
             END { exit bad }'
           git diff --cached --no-renames --binary > "$RUNNER_TEMP/fix.patch"
-          test -s "$RUNNER_TEMP/fix.patch"
+          if [ -s "$RUNNER_TEMP/fix.patch" ]; then
+            echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No code patch generated; skipping draft PR."
+            echo "has_patch=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v4
+        if: steps.validate.outputs.has_patch == 'true'
         with:
           name: fix
           path: ${{ runner.temp }}/fix.patch
 
   draft-pr:
     needs: generate
+    if: needs.generate.outputs.has_patch == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -72,7 +112,7 @@ jobs:
       - name: Open draft PR (no patched code is executed here)
         env:
           GH_TOKEN: ${{ github.token }}
-          N: ${{ github.event.issue.number }}
+          N: ${{ needs.generate.outputs.issue_number }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -80,6 +120,9 @@ jobs:
           git apply --index "$RUNNER_TEMP/fix.patch"
           git commit -m "fix(core): AI-proposed fix for issue #$N"
           git push origin HEAD
-          gh pr create --draft --base main --head "fix/issue-$N-$GITHUB_RUN_ID" \
+          if ! gh pr create --draft --base main --head "fix/issue-$N-$GITHUB_RUN_ID" \
             --title "fix: AI-proposed fix for issue #$N" \
-            --body "AI-generated from untrusted issue text. Not built or tested. Review every line before running or merging. Refs #$N"
+            --body "AI-generated from untrusted issue text. Not built or tested. Review every line before running or merging. Refs #$N"; then
+            echo "::error::Failed to create draft PR. Ensure 'Allow GitHub Actions to create and approve pull requests' is enabled in Settings -> Actions -> General -> Workflow permissions."
+            exit 1
+          fi
