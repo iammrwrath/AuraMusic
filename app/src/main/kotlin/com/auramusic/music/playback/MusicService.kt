@@ -4702,7 +4702,7 @@ class MusicService :
             super.onUpdateNotification(session, startInForegroundRequired)
         } catch (e: ForegroundServiceStartNotAllowedException) {
             handleForegroundServiceStartNotAllowed(e)
-        } catch (e: IllegalStateException) {
+        } catch (e: RuntimeException) {
             if (isForegroundServiceStartNotAllowedException(e)) {
                 handleForegroundServiceStartNotAllowed(e)
             } else {
@@ -4993,9 +4993,19 @@ class MusicService :
         }
     }
 
-    private fun isForegroundServiceStartNotAllowedException(error: IllegalStateException): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            error.javaClass.name == ForegroundServiceStartNotAllowedException::class.java.name
+    private fun isForegroundServiceStartNotAllowedException(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (
+                current is ForegroundServiceStartNotAllowedException ||
+                current.javaClass.name == ForegroundServiceStartNotAllowedException::class.java.name
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
 
     /**
      * Updates all app widgets with current playback state
