@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import com.auramusic.music.ui.theme.LocalNothingTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Icon
@@ -175,6 +179,7 @@ fun AppNavigationBar(
     modifier: Modifier = Modifier,
     pureBlack: Boolean = false,
     slimNav: Boolean = false,
+    hasIntegratedMiniPlayer: Boolean = false,
     onSearchLongClick: (() -> Unit)? = null
 ) {
     val isNothing = LocalNothingTheme.current
@@ -184,7 +189,20 @@ fun AppNavigationBar(
     val viewConfiguration = LocalViewConfiguration.current
 
     if (isNothing) {
-        // Floating Hardware Pill Navigation Bar with bottom vignette
+        val dockCornerRadius = 28.dp
+        val dockShape = if (hasIntegratedMiniPlayer) {
+            RoundedCornerShape(
+                topStart = 0.dp,
+                topEnd = 0.dp,
+                bottomStart = dockCornerRadius,
+                bottomEnd = dockCornerRadius,
+            )
+        } else {
+            RoundedCornerShape(dockCornerRadius)
+        }
+        val outlineColor = MaterialTheme.colorScheme.outlineVariant
+
+        // Floating Hardware Pill Navigation Bar (or bottom half of unified dock when MiniPlayer is active)
         Box(
             modifier = modifier
                 .fillMaxWidth()
@@ -194,7 +212,16 @@ fun AppNavigationBar(
                     )
                 )
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = if (hasIntegratedMiniPlayer) 0.dp else if (slimNav) 4.dp else 8.dp,
+                    bottom = if (hasIntegratedMiniPlayer) {
+                        if (slimNav) 8.dp else 16.dp
+                    } else {
+                        if (slimNav) 4.dp else 8.dp
+                    },
+                )
                 .testTag("app_navigation_bar"),
         ) {
             Row(
@@ -202,10 +229,42 @@ fun AppNavigationBar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (slimNav) 58.dp else 64.dp)
-                    .clip(RoundedCornerShape(32.dp))
+                    .height(if (slimNav) 56.dp else 64.dp)
+                    .clip(dockShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(32.dp))
+                    .then(
+                        if (hasIntegratedMiniPlayer) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                val strokePx = 1.dp.toPx()
+                                val halfStroke = strokePx / 2f
+                                val r = dockCornerRadius.toPx()
+                                val w = size.width
+                                val h = size.height
+                                val path = Path().apply {
+                                    moveTo(halfStroke, 0f)
+                                    lineTo(halfStroke, h - r)
+                                    arcTo(
+                                        rect = Rect(halfStroke, h - 2f * r + halfStroke, 2f * r - halfStroke, h - halfStroke),
+                                        startAngleDegrees = 180f,
+                                        sweepAngleDegrees = -90f,
+                                        forceMoveTo = false,
+                                    )
+                                    lineTo(w - r, h - halfStroke)
+                                    arcTo(
+                                        rect = Rect(w - 2f * r + halfStroke, h - 2f * r + halfStroke, w - halfStroke, h - halfStroke),
+                                        startAngleDegrees = 90f,
+                                        sweepAngleDegrees = -90f,
+                                        forceMoveTo = false,
+                                    )
+                                    lineTo(w - halfStroke, 0f)
+                                }
+                                drawPath(path = path, color = outlineColor, style = Stroke(width = strokePx))
+                            }
+                        } else {
+                            Modifier.border(1.dp, outlineColor, dockShape)
+                        }
+                    )
                     .padding(4.dp),
             ) {
                 navigationItems.forEach { screen ->
@@ -245,8 +304,8 @@ fun AppNavigationBar(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .height(if (slimNav) 50.dp else 56.dp)
-                            .clip(RoundedCornerShape(28.dp))
+                            .height(if (slimNav) 48.dp else 56.dp)
+                            .clip(RoundedCornerShape(24.dp))
                             .background(if (isSelected) Color.White else Color.Transparent)
                             .clickable(
                                 interactionSource = interactionSource,
