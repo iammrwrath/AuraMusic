@@ -160,26 +160,6 @@ fun NowPlayingQuickActionDock(
             modifier = Modifier.weight(1f),
         )
         QuickActionTile(
-            label = stringResource(R.string.lyrics_dock),
-            iconRes = R.drawable.lyrics,
-            isActive = isLyricsActive,
-            containerColor = if (isLyricsActive) MaterialTheme.colorScheme.primaryContainer else surfaceTint,
-            contentColor = if (isLyricsActive) MaterialTheme.colorScheme.onPrimaryContainer else contentTint,
-            onClick = onLyricsClick,
-            testTag = "player_dock_lyrics",
-            modifier = Modifier.weight(1f),
-        )
-        QuickActionTile(
-            label = stringResource(R.string.queue_dock),
-            iconRes = R.drawable.queue_music,
-            isActive = isQueueActive,
-            containerColor = if (isQueueActive) MaterialTheme.colorScheme.primaryContainer else surfaceTint,
-            contentColor = if (isQueueActive) MaterialTheme.colorScheme.onPrimaryContainer else contentTint,
-            onClick = onQueueClick,
-            testTag = "player_dock_queue",
-            modifier = Modifier.weight(1f),
-        )
-        QuickActionTile(
             label = stringResource(R.string.sleep_timer_dock),
             iconRes = R.drawable.bedtime,
             isActive = isSleepTimerActive,
