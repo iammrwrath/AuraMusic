@@ -15,12 +15,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_MODEL = "gemini-4-hydrogen"
+DEFAULT_MODEL = "gemini-2.5-flash"
 FALLBACK_MODELS = [
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
 ]
 ALLOWED_SOURCE_RE = re.compile(r"^(app|innertube)/src/main/.*\.(kt|java)$")
 MAX_FILE_CHARS = 300_000
@@ -610,6 +610,16 @@ Format your response strictly as:
         response_text = call_gemini_api(api_key, prompt, primary_model=model_name)
     except Exception as e:
         print(f"[!] Gemini API query failed: {e}", file=sys.stderr, flush=True)
+        if isinstance(e, urllib.error.HTTPError) and e.code == 402:
+            msg = (
+                f"### AI Issue Solver — Gemini Billing Required (Issue #{issue_number})\n\n"
+                f"The Gemini API rejected this run because the configured project's prepaid "
+                f"credits are depleted (HTTP 402).\n\n"
+                f"Add billing/credits at "
+                f"[Google AI Studio](https://aistudio.google.com/billing), then rerun this workflow."
+            )
+            write_summary(msg)
+            sys.exit(0)
         write_summary(
             f"### AI Issue Solver — API Error (Issue #{issue_number})\n\n"
             f"Automated diagnosis failed while contacting Gemini:\n\n"
