@@ -1972,23 +1972,25 @@ fun BottomSheetPlayer(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .align(Alignment.Center)
                                         .then(
                                             if (isNothing) Modifier
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF141414))
+                                                .fillMaxWidth()
+                                                .height(60.dp)
+                                                .clip(RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                                 .border(
-                                                    BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                                    CircleShape,
+                                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                    RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 6.dp, bottomEnd = 6.dp),
                                                 )
                                             else Modifier
+                                                .size(48.dp)
+                                                .align(Alignment.Center)
                                         ),
                                 ) {
                                     ResizableIconButton(
                                         icon = R.drawable.skip_previous,
                                         enabled = canSkipPrevious && !isListenTogetherGuest,
-                                        color = if (isNothing) Color.White else TextBackgroundColor,
+                                        color = if (isNothing) MaterialTheme.colorScheme.onSurface else TextBackgroundColor,
                                         modifier =
                                             Modifier
                                                 .size(if (isNothing) 26.dp else 32.dp)
@@ -1999,19 +2001,21 @@ fun BottomSheetPlayer(
                                 }
                             }
 
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(if (isNothing) 4.dp else 8.dp))
 
                             Box(
                                 modifier =
                                     Modifier
-                                        .size(72.dp)
-                                        .clip(if (isNothing) CircleShape else RoundedCornerShape(playPauseRoundness))
-                                        .background(if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.primary else Color(0xFF141414)) else textButtonColor)
                                         .then(
-                                            if (isNothing) Modifier.border(
-                                                BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                                                CircleShape,
-                                            ) else Modifier
+                                            if (isNothing) Modifier
+                                                .weight(1.35f)
+                                                .height(60.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color.White)
+                                            else Modifier
+                                                .size(72.dp)
+                                                .clip(RoundedCornerShape(playPauseRoundness))
+                                                .background(textButtonColor)
                                         )
                                         .clickable {
                                             if (isListenTogetherGuest) {
@@ -2051,37 +2055,39 @@ fun BottomSheetPlayer(
                                             },
                                         ),
                                     contentDescription = null,
-                                    colorFilter = ColorFilter.tint(if (isNothing) (if (effectiveIsPlaying) MaterialTheme.colorScheme.onPrimary else Color.White) else iconButtonColor),
+                                    colorFilter = ColorFilter.tint(if (isNothing) Color.Black else iconButtonColor),
                                     modifier =
                                         Modifier
                                             .align(Alignment.Center)
-                                            .size(36.dp),
+                                            .size(if (isNothing) 30.dp else 36.dp),
                                 )
                             }
 
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(if (isNothing) 4.dp else 8.dp))
 
                             Box(modifier = Modifier.weight(1f)) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .align(Alignment.Center)
                                         .then(
                                             if (isNothing) Modifier
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF141414))
+                                                .fillMaxWidth()
+                                                .height(60.dp)
+                                                .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                                 .border(
-                                                    BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                                    CircleShape,
+                                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                    RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 18.dp, bottomEnd = 18.dp),
                                                 )
                                             else Modifier
+                                                .size(48.dp)
+                                                .align(Alignment.Center)
                                         ),
                                 ) {
                                     ResizableIconButton(
                                         icon = R.drawable.skip_next,
                                         enabled = canSkipNext && !isListenTogetherGuest,
-                                        color = if (isNothing) Color.White else TextBackgroundColor,
+                                        color = if (isNothing) MaterialTheme.colorScheme.onSurface else TextBackgroundColor,
                                         modifier =
                                             Modifier
                                                 .size(if (isNothing) 26.dp else 32.dp)
