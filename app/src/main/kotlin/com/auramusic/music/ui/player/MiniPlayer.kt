@@ -62,8 +62,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -145,6 +147,7 @@ fun MiniPlayer(
     positionState: MutableLongState,
     durationState: MutableLongState,
     modifier: Modifier = Modifier,
+    integrateWithNavBar: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val useNewMiniPlayerDesign by rememberPreference(UseNewMiniPlayerDesignKey, true)
@@ -156,6 +159,7 @@ fun MiniPlayer(
         NewMiniPlayer(
             progressState = progressState,
             modifier = modifier,
+            integrateWithNavBar = integrateWithNavBar,
             onClick = onClick,
         )
     } else {
@@ -177,6 +181,7 @@ fun MiniPlayer(
 private fun NewMiniPlayer(
     progressState: ProgressState,
     modifier: Modifier = Modifier,
+    integrateWithNavBar: Boolean = false,
     onClick: () -> Unit = {},
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -287,21 +292,40 @@ private fun NewMiniPlayer(
     }
 
     // Memoize colors
-    val backgroundColor = when (miniPlayerBackground) {
-        MiniPlayerBackgroundStyle.DEFAULT    -> MaterialTheme.colorScheme.surfaceContainer
-        MiniPlayerBackgroundStyle.TRANSPARENT -> Color.Black.copy(alpha = 0.25f)
-        MiniPlayerBackgroundStyle.BLUR       -> MaterialTheme.colorScheme.surfaceContainer
-        MiniPlayerBackgroundStyle.GRADIENT   -> MaterialTheme.colorScheme.surfaceContainer
-        MiniPlayerBackgroundStyle.PURE_BLACK -> Color.Black
+    val isNothing = LocalNothingTheme.current
+    val effectiveBackgroundStyle = if (isNothing) MiniPlayerBackgroundStyle.DEFAULT else miniPlayerBackground
+    val backgroundColor = if (isNothing) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        when (effectiveBackgroundStyle) {
+            MiniPlayerBackgroundStyle.DEFAULT    -> MaterialTheme.colorScheme.surfaceContainer
+            MiniPlayerBackgroundStyle.TRANSPARENT -> Color.Black.copy(alpha = 0.25f)
+            MiniPlayerBackgroundStyle.BLUR       -> MaterialTheme.colorScheme.surfaceContainer
+            MiniPlayerBackgroundStyle.GRADIENT   -> MaterialTheme.colorScheme.surfaceContainer
+            MiniPlayerBackgroundStyle.PURE_BLACK -> Color.Black
+        }
     }
-    val forceLightColors = !useDarkTheme && (miniPlayerBackground == MiniPlayerBackgroundStyle.PURE_BLACK ||
-            miniPlayerBackground == MiniPlayerBackgroundStyle.BLUR ||
-            miniPlayerBackground == MiniPlayerBackgroundStyle.GRADIENT)
+    val forceLightColors = !isNothing && !useDarkTheme && (effectiveBackgroundStyle == MiniPlayerBackgroundStyle.PURE_BLACK ||
+            effectiveBackgroundStyle == MiniPlayerBackgroundStyle.BLUR ||
+            effectiveBackgroundStyle == MiniPlayerBackgroundStyle.GRADIENT)
 
     val primaryColor = if (forceLightColors) Color.White else MaterialTheme.colorScheme.primary
     val outlineColor = if (forceLightColors) Color.White else MaterialTheme.colorScheme.outline
     val onSurfaceColor = if (forceLightColors) Color.White else MaterialTheme.colorScheme.onSurface
     val errorColor = if (forceLightColors) Color(0xFFFF6B6B) else MaterialTheme.colorScheme.error
+    val dockOutlineColor = MaterialTheme.colorScheme.outlineVariant
+    val dockCornerRadius = 28.dp
+    val isIntegratedNothing = isNothing && integrateWithNavBar && !isTabletLandscape
+    val containerShape = when {
+        isIntegratedNothing -> RoundedCornerShape(
+            topStart = dockCornerRadius,
+            topEnd = dockCornerRadius,
+            bottomStart = 0.dp,
+            bottomEnd = 0.dp,
+        )
+        isNothing -> RoundedCornerShape(dockCornerRadius)
+        else -> RoundedCornerShape(16.dp)
+    }
 
     Box(
         modifier =
@@ -309,7 +333,7 @@ private fun NewMiniPlayer(
                 .fillMaxWidth()
                 .height(MiniPlayerHeight)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = if (isNothing) 16.dp else 12.dp)
                 .let { baseModifier ->
                     if (swipeThumbnail) {
                         baseModifier.pointerInput(Unit) {
@@ -380,17 +404,60 @@ private fun NewMiniPlayer(
                 Modifier
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                     .height(64.dp)
-                    .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(16.dp))
+                    .then(
+                        if (isIntegratedNothing) Modifier
+                        else Modifier.offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
+                    )
+                    .clip(containerShape)
                     .background(color = backgroundColor)
-                    .border(1.dp, outlineColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+                    .then(
+                        when {
+                            isIntegratedNothing -> Modifier.drawWithContent {
+                                drawContent()
+                                val strokePx = 1.dp.toPx()
+                                val halfStroke = strokePx / 2f
+                                val r = dockCornerRadius.toPx()
+                                val w = size.width
+                                val h = size.height
+                                val path = Path().apply {
+                                    moveTo(halfStroke, h)
+                                    lineTo(halfStroke, r)
+                                    arcTo(
+                                        rect = Rect(halfStroke, halfStroke, 2f * r - halfStroke, 2f * r - halfStroke),
+                                        startAngleDegrees = 180f,
+                                        sweepAngleDegrees = 90f,
+                                        forceMoveTo = false,
+                                    )
+                                    lineTo(w - r, halfStroke)
+                                    arcTo(
+                                        rect = Rect(w - 2f * r + halfStroke, halfStroke, w - halfStroke, 2f * r - halfStroke),
+                                        startAngleDegrees = 270f,
+                                        sweepAngleDegrees = 90f,
+                                        forceMoveTo = false,
+                                    )
+                                    lineTo(w - halfStroke, h)
+                                }
+                                drawPath(path = path, color = dockOutlineColor, style = Stroke(width = strokePx))
+                                // Subtle internal divider separating now-playing row from navigation tabs
+                                val dividerInset = 16.dp.toPx()
+                                drawLine(
+                                    color = dockOutlineColor.copy(alpha = 0.5f),
+                                    start = Offset(dividerInset, h - halfStroke),
+                                    end = Offset(w - dividerInset, h - halfStroke),
+                                    strokeWidth = strokePx,
+                                )
+                            }
+                            isNothing -> Modifier.border(1.dp, dockOutlineColor, containerShape)
+                            else -> Modifier.border(1.dp, outlineColor.copy(alpha = 0.35f), containerShape)
+                        }
+                    )
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
                         onClick = onClick
                     ),
         ) {
-            when (miniPlayerBackground) {
+            when (effectiveBackgroundStyle) {
                 MiniPlayerBackgroundStyle.BLUR -> {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                         mediaMetadata?.thumbnailUrl?.let { url ->
@@ -429,7 +496,13 @@ private fun NewMiniPlayer(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (isIntegratedNothing) Modifier.offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
+                        else Modifier
+                    )
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
             ) {
                 // 1-tap Play/Pause with circular progress ring
                 NewMiniPlayerPlayButton(

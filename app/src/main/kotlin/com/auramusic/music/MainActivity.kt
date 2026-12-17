@@ -849,13 +849,15 @@ class MainActivity : FragmentActivity() {
                     label = "navBarHeight",
                 )
 
+                val isIntegratedDock = nothingTheme && !showRail && shouldShowNavigationBar
+
                 val playerBottomSheetState =
                     rememberBottomSheetState(
                         dismissedBound = 0.dp,
                         collapsedBound =
                             bottomInset +
                                 (if (!showRail && shouldShowNavigationBar) navPadding else 0.dp) +
-                                (if (useNewMiniPlayerDesign) MiniPlayerBottomSpacing else 0.dp) +
+                                (if (useNewMiniPlayerDesign && !isIntegratedDock) MiniPlayerBottomSpacing else 0.dp) +
                                 MiniPlayerHeight,
                         expandedBound = containerSize.height,
                     )
@@ -1187,6 +1189,7 @@ class MainActivity : FragmentActivity() {
                                             state = playerBottomSheetState,
                                             navController = navController,
                                             pureBlack = pureBlack,
+                                            integrateWithNavBar = isIntegratedDock,
                                         )
                                     }
 
@@ -1196,6 +1199,7 @@ class MainActivity : FragmentActivity() {
                                         onItemClick = onNavItemClick,
                                         pureBlack = pureBlack,
                                         slimNav = slimNav,
+                                        hasIntegratedMiniPlayer = isIntegratedDock && activePlayerConnection != null && !playerBottomSheetState.isDismissed,
                                         onSearchLongClick = onSearchLongClick,
                                         modifier =
                                             Modifier
