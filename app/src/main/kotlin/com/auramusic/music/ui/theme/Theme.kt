@@ -30,7 +30,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.auramusic.music.constants.AppFont
 
 val DefaultThemeColor = Color(0xFFE5D08F)
-val NothingThemeColor = Color(0xFFE5D08F)
+val NothingThemeColor = Color(0xFFD71921)
 
 val LocalNothingTheme = staticCompositionLocalOf { true }
 val LocalAppFont = staticCompositionLocalOf { AppFont.NOTHING_HYBRID }

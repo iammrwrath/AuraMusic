@@ -83,18 +83,26 @@ fun SearchScreen(
     var query by remember { mutableStateOf(initialQuery) }
     var results by remember { mutableStateOf<List<DesktopTrack>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
     var selectedFilter by remember { mutableStateOf("All") }
     val currentTrack by DesktopAudioPlayer.currentTrack.collectAsState()
     val playbackState by DesktopAudioPlayer.playbackState.collectAsState()
     val isPlaying = playbackState == DesktopPlaybackState.PLAYING
     val userData by DesktopStorage.userData.collectAsState()
 
-    fun performSearch() {
+    fun performSearch(filterOverride: String = selectedFilter) {
         if (query.isBlank()) return
         coroutineScope.launch {
             isSearching = true
-            results = YouTubeDesktopClient.search(query)
-            isSearching = false
+            searchError = null
+            try {
+                results = YouTubeDesktopClient.search(query, filterOverride)
+            } catch (e: Exception) {
+                results = emptyList()
+                searchError = e.message ?: com.auramusic.music.desktop.ui.strings.DesktopStrings.SEARCH_ERROR
+            } finally {
+                isSearching = false
+            }
         }
     }
 
@@ -167,7 +175,7 @@ fun SearchScreen(
                     selected = isSelected,
                     onClick = {
                         selectedFilter = filter
-                        if (query.isNotBlank()) performSearch()
+                        if (query.isNotBlank()) performSearch(filter)
                     },
                     label = { Text(filter, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
                     shape = RoundedCornerShape(20.dp),
@@ -197,6 +205,23 @@ fun SearchScreen(
                     CircularProgressIndicator(color = AuraPrimary, strokeWidth = 3.dp)
                     Spacer(modifier = Modifier.height(14.dp))
                     Text("Searching across millions of songs...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else if (searchError != null) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = searchError ?: com.auramusic.music.desktop.ui.strings.DesktopStrings.SEARCH_ERROR,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    androidx.compose.material3.Button(onClick = { performSearch() }) {
+                        Text(com.auramusic.music.desktop.ui.strings.DesktopStrings.RETRY)
+                    }
                 }
             }
         } else if (results.isEmpty() && query.isNotBlank()) {

@@ -1,12 +1,18 @@
 package com.auramusic.music.desktop.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 val LocalDesktopNothingTheme = staticCompositionLocalOf { true }
 
@@ -47,14 +53,39 @@ val AuraDarkColorScheme = darkColorScheme(
     onError = Color.Black,
 )
 
+private val DesktopDotMatrixTypography = Typography(
+    displayLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 48.sp, letterSpacing = 1.5.sp),
+    headlineLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = 1.sp),
+    headlineMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 24.sp, letterSpacing = 0.8.sp),
+    headlineSmall = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = 0.6.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 0.5.sp),
+    titleMedium = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = 0.4.sp),
+)
+
 @Composable
 fun AuraDesktopTheme(
+    darkTheme: Boolean = true,
+    pureBlack: Boolean = false,
     nothingMode: Boolean = true,
     accentColor: Color = AuraPrimary,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (nothingMode) {
-        darkColorScheme(
+    val colorScheme = when {
+        !darkTheme -> lightColorScheme(
+            primary = accentColor,
+            onPrimary = Color.White,
+            secondary = AuraSecondary,
+            onSecondary = Color.White,
+            background = Color(0xFFF6F6F9),
+            onBackground = Color(0xFF111116),
+            surface = Color.White,
+            onSurface = Color(0xFF111116),
+            surfaceVariant = Color(0xFFEAEAF0),
+            onSurfaceVariant = Color(0xFF52525B),
+            error = Color(0xFFD93025),
+            onError = Color.White,
+        )
+        nothingMode || pureBlack -> darkColorScheme(
             primary = accentColor,
             onPrimary = Color.Black,
             primaryContainer = Color(0xFF1F1F1F),
@@ -71,13 +102,15 @@ fun AuraDesktopTheme(
             error = Color(0xFFFF453A),
             onError = Color.Black,
         )
-    } else {
-        AuraDarkColorScheme.copy(primary = accentColor)
+        else -> AuraDarkColorScheme.copy(primary = accentColor)
     }
+
+    val typography = if (nothingMode) DesktopDotMatrixTypography else Typography()
 
     CompositionLocalProvider(LocalDesktopNothingTheme provides nothingMode) {
         MaterialTheme(
             colorScheme = colorScheme,
+            typography = typography,
             content = content
         )
     }

@@ -152,7 +152,7 @@ fun MediaGridTile(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
-                            .size(40.dp),
+                            .size(48.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(

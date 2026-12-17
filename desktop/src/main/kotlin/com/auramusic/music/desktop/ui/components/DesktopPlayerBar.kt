@@ -67,8 +67,10 @@ import com.auramusic.music.desktop.ui.theme.AuraPrimary
 import com.auramusic.music.desktop.ui.theme.AuraSurface
 import com.auramusic.music.desktop.ui.theme.AuraSurfaceGlass
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilterChip
@@ -166,9 +168,17 @@ fun DesktopPlayerBar(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = currentTrack?.artist ?: "",
+                        text = if (playbackState == DesktopPlaybackState.ERROR) {
+                            DesktopAudioPlayer.lastError.collectAsState().value ?: DesktopStrings.PLAYBACK_ERROR
+                        } else {
+                            currentTrack?.artist ?: ""
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (playbackState == DesktopPlaybackState.ERROR) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -182,7 +192,7 @@ fun DesktopPlayerBar(
                             }
                         }
                     },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
@@ -230,7 +240,7 @@ fun DesktopPlayerBar(
                 // Shuffle
                 IconButton(
                     onClick = { DesktopAudioPlayer.toggleShuffle() },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Shuffle,
@@ -243,7 +253,7 @@ fun DesktopPlayerBar(
                 // Previous
                 IconButton(
                     onClick = { DesktopAudioPlayer.skipToPrevious() },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipPrevious,
@@ -253,42 +263,62 @@ fun DesktopPlayerBar(
                     )
                 }
 
-                // Play / Pause (Glowing Neon Gradient Button)
+                // Play / Pause / Retry (Glowing Neon Gradient Button)
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(AuraNeonGradient)
+                        .background(
+                            if (playbackState == DesktopPlaybackState.ERROR) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                Color.Transparent
+                            }
+                        )
+                        .then(
+                            if (playbackState != DesktopPlaybackState.ERROR) {
+                                Modifier.background(AuraNeonGradient)
+                            } else {
+                                Modifier
+                            }
+                        )
                         .shadow(10.dp, CircleShape)
                         .clickable {
-                            if (playbackState == DesktopPlaybackState.PLAYING) {
-                                DesktopAudioPlayer.pause()
-                            } else {
-                                DesktopAudioPlayer.play()
-                            }
+                            DesktopAudioPlayer.togglePlayPause()
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (playbackState == DesktopPlaybackState.BUFFERING) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (playbackState == DesktopPlaybackState.PLAYING) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (playbackState == DesktopPlaybackState.PLAYING) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
+                    when (playbackState) {
+                        DesktopPlaybackState.BUFFERING -> {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        DesktopPlaybackState.ERROR -> {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = DesktopStrings.RETRY,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        else -> {
+                            Icon(
+                                imageVector = if (playbackState == DesktopPlaybackState.PLAYING) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (playbackState == DesktopPlaybackState.PLAYING) "Pause" else "Play",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
 
                 // Next
                 IconButton(
                     onClick = { DesktopAudioPlayer.skipToNext() },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.SkipNext,
@@ -301,7 +331,7 @@ fun DesktopPlayerBar(
                 // Repeat Mode
                 IconButton(
                     onClick = { DesktopAudioPlayer.toggleRepeatMode() },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     val icon = when (repeatMode) {
                         DesktopRepeatMode.ONE -> Icons.Default.RepeatOne

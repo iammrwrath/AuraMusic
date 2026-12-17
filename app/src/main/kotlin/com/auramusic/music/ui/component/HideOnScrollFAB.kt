@@ -138,13 +138,13 @@ private fun FABContent(
         if (onRecognitionClick != null) {
             SmallFloatingActionButton(
                 onClick = onRecognitionClick,
-                containerColor = if (isNothing) Color(0xFF141414) else MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = if (isNothing) Color.White else MaterialTheme.colorScheme.onSecondaryContainer,
+                containerColor = if (isNothing) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = if (isNothing) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSecondaryContainer,
                 shape = if (isNothing) CircleShape else FloatingActionButtonDefaults.smallShape,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .then(
-                        if (isNothing) Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                        if (isNothing) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                         else Modifier
                     ),
             ) {

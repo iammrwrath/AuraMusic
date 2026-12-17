@@ -79,6 +79,7 @@ data class DesktopUserSettings(
     val audioQuality: String = "STANDARD",
     val darkTheme: Boolean = true,
     val pureBlack: Boolean = false,
+    val nothingMode: Boolean = true,
     val lyricsAutoScroll: Boolean = true,
     val crossfadeEnabled: Boolean = false,
     val crossfadeSeconds: Int = 5,

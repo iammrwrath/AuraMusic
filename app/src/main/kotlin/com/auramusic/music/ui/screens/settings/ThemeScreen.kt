@@ -166,7 +166,7 @@ fun ThemeScreen(
         }
     }
 
-    val (appFontName, onAppFontChangeRaw) = rememberPreference(AppFontKey, defaultValue = AppFont.SYSTEM.name)
+    val (appFontName, onAppFontChangeRaw) = rememberPreference(AppFontKey, defaultValue = AppFont.NOTHING_HYBRID.name)
     val appFont = remember(appFontName) { AppFont.fromName(appFontName) }
     val onAppFontChange: (AppFont) -> Unit = { onAppFontChangeRaw(it.name) }
 

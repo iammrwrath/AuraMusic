@@ -24,15 +24,18 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -62,7 +65,10 @@ import com.auramusic.music.LocalPlayerAwareWindowInsets
 import com.auramusic.music.LocalPlayerConnection
 import com.auramusic.music.R
 import com.auramusic.music.constants.AutoRadioQueueKey
+import com.auramusic.music.constants.FilterAiTracksKey
+import com.auramusic.music.constants.HideVideoSongsKey
 import com.auramusic.music.constants.InnerTubeCookieKey
+import com.auramusic.music.constants.ShuffleFewerRepeatsKey
 import com.auramusic.music.constants.SongSortType
 import com.auramusic.music.db.entities.Album
 import com.auramusic.music.db.entities.Song
@@ -131,6 +137,7 @@ fun HomeScreen(
     val mediaMetadata by mediaMetadataState
 
     val quickPicks by viewModel.quickPicks.collectAsStateWithLifecycle()
+    val pinnedSpeedDialItems by viewModel.pinnedSpeedDialItems.collectAsStateWithLifecycle()
     val speedDialItems by viewModel.speedDialItems.collectAsStateWithLifecycle()
     val explorePage by viewModel.explorePage.collectAsStateWithLifecycle()
     val homePage by viewModel.homePage.collectAsStateWithLifecycle()
@@ -144,6 +151,10 @@ fun HomeScreen(
 
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    var filterAiTracks by rememberPreference(FilterAiTracksKey, defaultValue = false)
+    var hideVideoSongs by rememberPreference(HideVideoSongsKey, defaultValue = false)
+    var shuffleFewerRepeats by rememberPreference(ShuffleFewerRepeatsKey, defaultValue = false)
+    val pureMusicEnabled = filterAiTracks && hideVideoSongs
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
 
     // Live DB counters for instant 1-tap Bento badges
@@ -365,6 +376,54 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag("home_launchpad_grid"),
         ) {
+            // 0. Contextual Command Center Strip (Time-of-Day + Pure Music + Fewer Repeats)
+            item(key = "home_command_strip", span = { GridItemSpan(maxLineSpan) }) {
+                val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+                val moodLabel = when (hour) {
+                    in 5..11 -> "Morning Energy"
+                    in 12..16 -> "Afternoon Focus"
+                    in 17..21 -> "Evening Unwind"
+                    else -> "Late Night Focus"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = moodLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = pureMusicEnabled,
+                            onClick = {
+                                val next = !pureMusicEnabled
+                                filterAiTracks = next
+                                hideVideoSongs = next
+                            },
+                            label = { Text("Pure Music", style = MaterialTheme.typography.labelSmall) },
+                            shape = RoundedCornerShape(50),
+                        )
+                        FilterChip(
+                            selected = shuffleFewerRepeats,
+                            onClick = {
+                                shuffleFewerRepeats = !shuffleFewerRepeats
+                                if (shuffleFewerRepeats) shuffleQuickStart()
+                            },
+                            label = { Text(stringResource(R.string.shuffle_fewer_repeats), style = MaterialTheme.typography.labelSmall) },
+                            shape = RoundedCornerShape(50),
+                        )
+                    }
+                }
+            }
+
             // 1. Instant 1-Tap Action Strip (4 compact quick actions)
             item(key = "home_quick_actions", span = { GridItemSpan(maxLineSpan) }) {
                 Row(
@@ -402,6 +461,79 @@ fun HomeScreen(
                         testTag = "home_action_equalizer",
                         modifier = Modifier.weight(1f),
                     )
+                }
+            }
+
+            // 1.5 Dedicated Quick Access (Pinned) section with pin badges
+            if (pinnedSpeedDialItems.isNotEmpty()) {
+                item(key = "home_pinned_header", span = { GridItemSpan(maxLineSpan) }) {
+                    BentoSectionHeader(
+                        title = stringResource(R.string.quick_access_pinned),
+                        trailingBadge = pinnedSpeedDialItems.size.toString(),
+                        modifier = Modifier.padding(horizontal = 0.dp),
+                    )
+                }
+
+                items(
+                    items = pinnedSpeedDialItems.take(8),
+                    key = { "home_pinned_${it.id}" },
+                ) { pinned ->
+                    val ytItem = remember(pinned) { pinned.toYTItem() }
+                    val isActive = when (ytItem) {
+                        is SongItem -> ytItem.id == mediaMetadata?.id
+                        is AlbumItem -> ytItem.id == mediaMetadata?.album?.id
+                        else -> false
+                    }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        MediaGridTile(
+                            title = ytItem.title,
+                            subtitle = when (ytItem) {
+                                is SongItem -> ytItem.artists.joinToString {
+                                    artistNameAliases[it.id] ?: it.name
+                                }
+                                is AlbumItem -> ytItem.artists?.joinToString {
+                                    artistNameAliases[it.id] ?: it.name
+                                } ?: ytItem.year?.toString()
+                                is PlaylistItem -> ytItem.author?.name
+                                is ArtistItem -> stringResource(R.string.filter_artists)
+                                else -> null
+                            },
+                            thumbnailUrl = ytItem.thumbnail,
+                            placeholderIconRes = when (ytItem) {
+                                is AlbumItem -> R.drawable.album
+                                is PlaylistItem -> R.drawable.queue_music
+                                is ArtistItem -> R.drawable.artist
+                                else -> R.drawable.music_note
+                            },
+                            isActive = isActive,
+                            isPlaying = isPlaying,
+                            onClick = { launchYtItem(ytItem, playDirectly = ytItem is SongItem) },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                launchYtItem(ytItem, playDirectly = false)
+                            },
+                            onPlayClick = { launchYtItem(ytItem, playDirectly = true) },
+                            testTag = "home_pinned_tile_${ytItem.id}",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(24.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_push_pin),
+                                    contentDescription = stringResource(R.string.quick_access_pinned),
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

@@ -107,7 +107,13 @@ fun LibraryScreen(
             coroutineScope.launch {
                 isLoadingPlaylistTracks = true
                 try {
-                    selectedPlaylistTracks = YouTubeDesktopClient.getPlaylistTracks(playlist.id)
+                    val loaded = YouTubeDesktopClient.getPlaylistTracks(playlist.id)
+                    selectedPlaylistTracks = loaded
+                    if (loaded.isNotEmpty()) {
+                        DesktopStorage.upsertPlaylist(
+                            playlist.copy(tracks = loaded, trackCount = loaded.size)
+                        )
+                    }
                 } catch (e: Exception) {
                     selectedPlaylistTracks = emptyList()
                     playlistLoadError = e.message ?: "Failed to load playlist tracks"

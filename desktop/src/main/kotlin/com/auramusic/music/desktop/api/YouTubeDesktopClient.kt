@@ -67,34 +67,36 @@ object YouTubeDesktopClient {
         """.trimIndent()
     }
 
-    suspend fun search(query: String): List<DesktopTrack> = withContext(Dispatchers.IO) {
+    suspend fun search(query: String, filter: String = "All"): List<DesktopTrack> = withContext(Dispatchers.IO) {
         if (query.isBlank()) return@withContext emptyList()
-        try {
-            val bodyPayload = """
-                {
-                    "context": {
-                        "client": {
-                            "clientName": "WEB_REMIX",
-                            "clientVersion": "1.20240901.01.00",
-                            "hl": "en",
-                            "gl": "US"
-                        }
-                    },
-                    "query": "${query.replace("\"", "\\\"")}"
-                }
-            """.trimIndent()
-
-            val response = httpClient.post("https://music.youtube.com/youtubei/v1/search") {
-                contentType(ContentType.Application.Json)
-                setBody(bodyPayload)
-            }
-
-            val root = json.parseToJsonElement(response.body<String>()).jsonObject
-            parseSearchTracks(root)
-        } catch (e: Exception) {
-            println("[YouTubeDesktopClient] Search error: ${e.message}")
-            emptyList()
+        val filterParam = when (filter) {
+            "Songs" -> "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
+            "Artists" -> "EgWKAQIgAWoKEAkQBRAKEAMQBA%3D%3D"
+            "Albums" -> "EgWKAQIYAWoKEAkQBRAKEAMQBA%3D%3D"
+            else -> null
         }
+        val paramsJson = if (filterParam != null) ",\n                    \"params\": \"$filterParam\"" else ""
+        val bodyPayload = """
+            {
+                "context": {
+                    "client": {
+                        "clientName": "WEB_REMIX",
+                        "clientVersion": "1.20240901.01.00",
+                        "hl": "en",
+                        "gl": "US"
+                    }
+                },
+                "query": "${query.replace("\"", "\\\"")}"$paramsJson
+            }
+        """.trimIndent()
+
+        val response = httpClient.post("https://music.youtube.com/youtubei/v1/search") {
+            contentType(ContentType.Application.Json)
+            setBody(bodyPayload)
+        }
+
+        val root = json.parseToJsonElement(response.body<String>()).jsonObject
+        parseSearchTracks(root)
     }
 
     fun parseCookieString(rawCookie: String): Map<String, String> {
@@ -253,39 +255,34 @@ object YouTubeDesktopClient {
 
     suspend fun getPlaylistTracks(playlistId: String): List<DesktopTrack> = withContext(Dispatchers.IO) {
         val account = DesktopStorage.userData.value.account
-        try {
-            val browseId = if (playlistId.startsWith("VL") || playlistId.startsWith("FE")) playlistId else "VL$playlistId"
-            val bodyPayload = """
-                {
-                    "context": {
-                        "client": {
-                            "clientName": "WEB_REMIX",
-                            "clientVersion": "1.20240901.01.00",
-                            "hl": "en",
-                            "gl": "US"
-                        }
-                    },
-                    "browseId": "$browseId"
-                }
-            """.trimIndent()
-
-            val response = httpClient.post("https://music.youtube.com/youtubei/v1/browse") {
-                contentType(ContentType.Application.Json)
-                if (account.isLoggedIn && account.cookie.isNotBlank()) {
-                    header("Cookie", account.cookie)
-                    val sapisid = parseCookieString(account.cookie)["SAPISID"] ?: parseCookieString(account.cookie)["__Secure-3PAPISID"]
-                    if (!sapisid.isNullOrBlank()) {
-                        header("Authorization", getSapisidHash(sapisid))
+        val browseId = if (playlistId.startsWith("VL") || playlistId.startsWith("FE")) playlistId else "VL$playlistId"
+        val bodyPayload = """
+            {
+                "context": {
+                    "client": {
+                        "clientName": "WEB_REMIX",
+                        "clientVersion": "1.20240901.01.00",
+                        "hl": "en",
+                        "gl": "US"
                     }
-                }
-                setBody(bodyPayload)
+                },
+                "browseId": "$browseId"
             }
-            val root = json.parseToJsonElement(response.body<String>()).jsonObject
-            parsePlaylistTracks(root)
-        } catch (e: Exception) {
-            println("[YouTubeDesktopClient] getPlaylistTracks error: ${e.message}")
-            emptyList()
+        """.trimIndent()
+
+        val response = httpClient.post("https://music.youtube.com/youtubei/v1/browse") {
+            contentType(ContentType.Application.Json)
+            if (account.isLoggedIn && account.cookie.isNotBlank()) {
+                header("Cookie", account.cookie)
+                val sapisid = parseCookieString(account.cookie)["SAPISID"] ?: parseCookieString(account.cookie)["__Secure-3PAPISID"]
+                if (!sapisid.isNullOrBlank()) {
+                    header("Authorization", getSapisidHash(sapisid))
+                }
+            }
+            setBody(bodyPayload)
         }
+        val root = json.parseToJsonElement(response.body<String>()).jsonObject
+        parsePlaylistTracks(root)
     }
 
     suspend fun getHomeFeed(): List<DesktopTrack> = withContext(Dispatchers.IO) {
@@ -326,63 +323,82 @@ object YouTubeDesktopClient {
             println("[YouTubeDesktopClient] Home feed error: ${e.message}")
         }
         // Fallback: search for top trending music so feed is never empty
-        search("Top Trending Music")
+        runCatching { search("Top Trending Music") }.getOrDefault(emptyList())
     }
 
     suspend fun getStreamUrl(videoId: String): String? = withContext(Dispatchers.IO) {
-        try {
-            val bodyPayload = """
-                {
-                    "context": {
-                        "client": {
-                            "clientName": "ANDROID",
-                            "clientVersion": "19.29.35",
-                            "hl": "en",
-                            "gl": "US",
-                            "androidSdkVersion": 34
+        val clients = listOf(
+            Triple("ANDROID_VR", "1.60.19", """"androidSdkVersion": 32"""),
+            Triple("IOS", "19.29.1", """"deviceMake": "Apple", "deviceModel": "iPhone16,2""""),
+            Triple("ANDROID", "19.29.35", """"androidSdkVersion": 34"""),
+            Triple("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", """"clientScreen": "EMBED"""")
+        )
+
+        for ((clientName, clientVersion, extraClientFields) in clients) {
+            try {
+                val bodyPayload = """
+                    {
+                        "context": {
+                            "client": {
+                                "clientName": "$clientName",
+                                "clientVersion": "$clientVersion",
+                                "hl": "en",
+                                "gl": "US",
+                                $extraClientFields
+                            }
+                        },
+                        "videoId": "$videoId",
+                        "contentCheckOk": true,
+                        "racyCheckOk": true
+                    }
+                """.trimIndent()
+
+                val response = httpClient.post("https://www.youtube.com/youtubei/v1/player") {
+                    contentType(ContentType.Application.Json)
+                    setBody(bodyPayload)
+                }
+
+                val root = json.parseToJsonElement(response.body<String>()).jsonObject
+                val streamingData = root["streamingData"]?.jsonObject ?: continue
+                val adaptiveFormats = streamingData["adaptiveFormats"]?.jsonArray ?: JsonArray(emptyList())
+                val muxedFormats = streamingData["formats"]?.jsonArray ?: JsonArray(emptyList())
+
+                var bestUrl: String? = null
+                var bestBitrate = 0
+
+                for (fmtElem in adaptiveFormats) {
+                    val fmt = fmtElem.jsonObject
+                    val mimeType = fmt["mimeType"]?.jsonPrimitive?.contentOrNull ?: ""
+                    val url = fmt["url"]?.jsonPrimitive?.contentOrNull ?: continue
+                    val bitrate = fmt["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                    val itag = fmt["itag"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+
+                    if (mimeType.startsWith("audio/")) {
+                        if (itag == 140) { // AAC 128kbps is universally supported by JavaFX Media
+                            return@withContext url
                         }
-                    },
-                    "videoId": "$videoId",
-                    "contentCheckOk": true,
-                    "racyCheckOk": true
-                }
-            """.trimIndent()
-
-            val response = httpClient.post("https://www.youtube.com/youtubei/v1/player") {
-                contentType(ContentType.Application.Json)
-                setBody(bodyPayload)
-            }
-
-            val root = json.parseToJsonElement(response.body<String>()).jsonObject
-            val streamingData = root["streamingData"]?.jsonObject ?: return@withContext null
-            val adaptiveFormats = streamingData["adaptiveFormats"]?.jsonArray ?: JsonArray(emptyList())
-
-            // Pick standard audio format (preferably AAC audio/mp4 itag 140 or highest audio bitrate)
-            var bestUrl: String? = null
-            var bestBitrate = 0
-
-            for (fmtElem in adaptiveFormats) {
-                val fmt = fmtElem.jsonObject
-                val mimeType = fmt["mimeType"]?.jsonPrimitive?.contentOrNull ?: ""
-                val url = fmt["url"]?.jsonPrimitive?.contentOrNull
-                val bitrate = fmt["bitrate"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
-                val itag = fmt["itag"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
-
-                if (mimeType.startsWith("audio/") && url != null) {
-                    if (itag == 140) { // AAC 128kbps is universally supported by JavaFX Media
-                        return@withContext url
-                    }
-                    if (bitrate > bestBitrate) {
-                        bestBitrate = bitrate
-                        bestUrl = url
+                        if (mimeType.contains("audio/mp4") && bitrate > bestBitrate) {
+                            bestBitrate = bitrate
+                            bestUrl = url
+                        } else if (bestUrl == null && bitrate > bestBitrate) {
+                            bestBitrate = bitrate
+                            bestUrl = url
+                        }
                     }
                 }
+                if (bestUrl != null) return@withContext bestUrl
+
+                // Fallback to muxed formats if adaptiveFormats had no direct URL
+                for (fmtElem in muxedFormats) {
+                    val fmt = fmtElem.jsonObject
+                    val url = fmt["url"]?.jsonPrimitive?.contentOrNull
+                    if (!url.isNullOrBlank()) return@withContext url
+                }
+            } catch (e: Exception) {
+                println("[YouTubeDesktopClient] getStreamUrl ($clientName) error for $videoId: ${e.message}")
             }
-            bestUrl
-        } catch (e: Exception) {
-            println("[YouTubeDesktopClient] getStreamUrl error for $videoId: ${e.message}")
-            null
         }
+        null
     }
 
     private fun parseSearchTracks(root: JsonObject): List<DesktopTrack> {

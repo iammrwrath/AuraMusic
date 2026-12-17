@@ -379,6 +379,24 @@ fun OnlinePlaylistScreen(
                         )
                     }
 
+                    if (query.text.isNotEmpty() && filteredSongs.isEmpty()) {
+                        item(key = "empty_search_results") {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 48.dp, horizontal = 24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.no_matching_songs),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
                     if (isLoadingMore) {
                         item(key = "loading_more") {
                             Box(

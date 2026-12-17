@@ -281,7 +281,7 @@ fun AddToPlaylistDialog(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(arrowBg)
-                                .size(36.dp)
+                                .size(48.dp)
                         ) {
                             Icon(
                                 painter = painterResource(

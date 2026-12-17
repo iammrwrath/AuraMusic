@@ -92,6 +92,12 @@ object DesktopStorage {
         save()
     }
 
+    suspend fun upsertPlaylist(playlist: DesktopPlaylist) {
+        val current = _userData.value.playlists.filter { it.id != playlist.id }
+        _userData.value = _userData.value.copy(playlists = listOf(playlist) + current)
+        save()
+    }
+
     suspend fun updateSettings(transform: (DesktopUserSettings) -> DesktopUserSettings) {
         val current = _userData.value.settings
         _userData.value = _userData.value.copy(settings = transform(current))

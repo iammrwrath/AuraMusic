@@ -46,4 +46,7 @@ object DesktopStrings {
     const val LYRICS = "Lyrics"
     const val QUEUE = "Queue"
     const val VOLUME = "Volume"
+    const val PLAYBACK_ERROR = "Playback failed"
+    const val RETRY = "Retry"
+    const val SEARCH_ERROR = "Search failed. Please try again."
 }

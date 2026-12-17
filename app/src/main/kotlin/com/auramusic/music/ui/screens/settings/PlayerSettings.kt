@@ -71,6 +71,7 @@ import com.auramusic.music.constants.PreventDuplicateTracksInQueueKey
 import com.auramusic.music.constants.RememberShuffleAndRepeatKey
 import com.auramusic.music.constants.ResumeOnBluetoothConnectKey
 import com.auramusic.music.constants.SeekExtraSeconds
+import com.auramusic.music.constants.ShuffleFewerRepeatsKey
 import com.auramusic.music.constants.ShufflePlaylistFirstKey
 import com.auramusic.music.constants.SimilarContent
 import com.auramusic.music.constants.SkipSilenceInstantKey
@@ -242,6 +243,10 @@ fun PlayerSettings(
     )
     val (shufflePlaylistFirst, onShufflePlaylistFirstChange) = rememberPreference(
         ShufflePlaylistFirstKey,
+        defaultValue = false
+    )
+    val (shuffleFewerRepeats, onShuffleFewerRepeatsChange) = rememberPreference(
+        ShuffleFewerRepeatsKey,
         defaultValue = false
     )
     val (preventDuplicateTracksInQueue, onPreventDuplicateTracksInQueueChange) = rememberPreference(
@@ -1200,6 +1205,27 @@ fun PlayerSettings(
                         )
                     },
                     onClick = { onShufflePlaylistFirstChange(!shufflePlaylistFirst) }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.shuffle),
+                    title = { Text(stringResource(R.string.shuffle_fewer_repeats)) },
+                    description = { Text(stringResource(R.string.shuffle_fewer_repeats_desc)) },
+                    trailingContent = {
+                        Switch(
+                            checked = shuffleFewerRepeats,
+                            onCheckedChange = onShuffleFewerRepeatsChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (shuffleFewerRepeats) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize)
+                                )
+                            }
+                        )
+                    },
+                    onClick = { onShuffleFewerRepeatsChange(!shuffleFewerRepeats) }
                 ),
                 Material3SettingsItem(
                     icon = painterResource(R.drawable.queue_music),

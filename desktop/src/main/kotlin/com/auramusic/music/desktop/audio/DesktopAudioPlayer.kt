@@ -2,10 +2,12 @@ package com.auramusic.music.desktop.audio
 
 import com.auramusic.music.desktop.api.DesktopLyricsService
 import com.auramusic.music.desktop.api.YouTubeDesktopClient
+import com.auramusic.music.desktop.data.DesktopEqPreset
 import com.auramusic.music.desktop.data.DesktopPlaybackState
 import com.auramusic.music.desktop.data.DesktopRepeatMode
 import com.auramusic.music.desktop.data.DesktopStorage
 import com.auramusic.music.desktop.data.DesktopTrack
+import com.auramusic.music.desktop.data.DesktopUserSettings
 import com.auramusic.music.desktop.data.LyricLine
 import javafx.application.Platform
 import javafx.scene.media.Media
@@ -59,8 +61,13 @@ object DesktopAudioPlayer {
     private val _isLoadingLyrics = MutableStateFlow(false)
     val isLoadingLyrics: StateFlow<Boolean> = _isLoadingLyrics.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     private var mediaPlayer: MediaPlayer? = null
     private var progressJob: Job? = null
+    private var fadeInJob: Job? = null
+    private var crossfadeTriggeredForTrackId: String? = null
     private val isPlatformInitialized = AtomicBoolean(false)
 
     init {
@@ -73,6 +80,48 @@ object DesktopAudioPlayer {
             isPlatformInitialized.set(true)
         } catch (t: Throwable) {
             println("[DesktopAudioPlayer] JavaFX Platform init note: ${t.message}")
+        }
+
+        // Observe persisted Audio & Mix settings and apply them live
+        scope.launch {
+            DesktopStorage.userData.collect { userData ->
+                val settings = userData.settings
+                _volume.value = settings.volume.coerceIn(0.0f, 1.0f)
+                applyAudioSettings(settings)
+            }
+        }
+    }
+
+    private fun effectiveVolume(settings: DesktopUserSettings = DesktopStorage.userData.value.settings): Double {
+        val base = _volume.value.coerceIn(0.0f, 1.0f).toDouble()
+        return if (settings.replayGainEnabled) (base * 0.85).coerceIn(0.0, 1.0) else base
+    }
+
+    private fun applyAudioSettings(settings: DesktopUserSettings) {
+        runOnFx {
+            val player = mediaPlayer ?: return@runOnFx
+            try {
+                player.volume = effectiveVolume(settings)
+                val combinedRate = (settings.playbackSpeed * settings.playbackPitch).coerceIn(0.5f, 2.0f)
+                player.rate = combinedRate.toDouble()
+
+                val preset = runCatching { DesktopEqPreset.valueOf(settings.eqPreset) }
+                    .getOrDefault(DesktopEqPreset.FLAT)
+                val gains = when (preset) {
+                    DesktopEqPreset.FLAT -> doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+                    DesktopEqPreset.BASS_BOOST -> doubleArrayOf(6.0, 5.0, 3.5, 1.5, 0.0, 0.0, 0.0, 1.0, 1.5, 2.0)
+                    DesktopEqPreset.VOCAL -> doubleArrayOf(-2.0, -1.5, 0.0, 2.0, 4.0, 4.5, 3.0, 1.0, 0.0, -1.0)
+                    DesktopEqPreset.STUDIO -> doubleArrayOf(1.5, 1.0, 0.5, 0.0, 0.0, 0.5, 1.5, 2.0, 2.5, 2.0)
+                }
+                val eq = player.audioEqualizer
+                eq.isEnabled = preset != DesktopEqPreset.FLAT
+                val bands = eq.bands
+                for (i in 0 until minOf(bands.size, gains.size)) {
+                    bands[i].gain = gains[i]
+                }
+            } catch (e: Exception) {
+                println("[DesktopAudioPlayer] Error applying audio settings: ${e.message}")
+            }
         }
     }
 
@@ -93,12 +142,15 @@ object DesktopAudioPlayer {
         }
     }
 
-    private suspend fun startTrackPlayback(track: DesktopTrack) {
+    private suspend fun startTrackPlayback(track: DesktopTrack, fadeIn: Boolean = false) {
         _currentTrack.value = track
         _playbackState.value = DesktopPlaybackState.BUFFERING
+        _lastError.value = null
         _currentPositionMs.value = 0L
         _durationMs.value = track.durationSeconds * 1000L
         _currentLyrics.value = emptyList()
+        crossfadeTriggeredForTrackId = null
+        fadeInJob?.cancel()
 
         DesktopStorage.addToHistory(track)
 
@@ -113,10 +165,15 @@ object DesktopAudioPlayer {
         // Fetch streaming URL from YouTube
         val streamUrl = YouTubeDesktopClient.getStreamUrl(track.id)
         if (streamUrl.isNullOrBlank()) {
-            println("[DesktopAudioPlayer] Failed to get stream URL for ${track.title}")
+            val msg = "Unable to load audio stream for ${track.title}"
+            println("[DesktopAudioPlayer] $msg")
+            _lastError.value = msg
             _playbackState.value = DesktopPlaybackState.ERROR
             return
         }
+
+        val currentSettings = DesktopStorage.userData.value.settings
+        val targetVolume = effectiveVolume(currentSettings)
 
         runOnFx {
             try {
@@ -125,18 +182,24 @@ object DesktopAudioPlayer {
 
                 val media = Media(streamUrl)
                 val player = MediaPlayer(media).apply {
-                    volume = _volume.value.toDouble()
+                    volume = if (fadeIn) 0.05 else targetVolume
 
                     setOnReady {
                         val dur = media.duration
                         if (dur != null && !dur.isUnknown) {
                             _durationMs.value = dur.toMillis().toLong()
                         }
+                        applyAudioSettings(DesktopStorage.userData.value.settings)
+                        if (fadeIn) {
+                            volume = 0.05
+                            startFadeIn(this, DesktopStorage.userData.value.settings.crossfadeSeconds.coerceIn(1, 12))
+                        }
                         _playbackState.value = DesktopPlaybackState.PLAYING
                         startProgressTracker()
                     }
 
                     setOnPlaying {
+                        _lastError.value = null
                         _playbackState.value = DesktopPlaybackState.PLAYING
                     }
 
@@ -149,15 +212,37 @@ object DesktopAudioPlayer {
                     }
 
                     setOnError {
-                        println("[DesktopAudioPlayer] MediaPlayer error: ${error?.message}")
+                        val msg = error?.message ?: "MediaPlayer playback error"
+                        println("[DesktopAudioPlayer] MediaPlayer error: $msg")
+                        _lastError.value = msg
                         _playbackState.value = DesktopPlaybackState.ERROR
                     }
                 }
                 mediaPlayer = player
                 player.play()
             } catch (e: Exception) {
-                println("[DesktopAudioPlayer] Playback initialization error: ${e.message}")
+                val msg = e.message ?: "Playback initialization error"
+                println("[DesktopAudioPlayer] Playback initialization error: $msg")
+                _lastError.value = msg
                 _playbackState.value = DesktopPlaybackState.ERROR
+            }
+        }
+    }
+
+    private fun startFadeIn(player: MediaPlayer, seconds: Int) {
+        fadeInJob?.cancel()
+        fadeInJob = scope.launch {
+            val steps = (seconds * 5).coerceAtLeast(5)
+            for (step in 1..steps) {
+                if (!isActive || mediaPlayer !== player) break
+                val fraction = step.toDouble() / steps.toDouble()
+                val vol = effectiveVolume() * fraction
+                runOnFx {
+                    if (mediaPlayer === player) {
+                        player.volume = vol
+                    }
+                }
+                delay(200)
             }
         }
     }
@@ -304,6 +389,34 @@ object DesktopAudioPlayer {
                     val current = mediaPlayer?.currentTime
                     if (current != null && !current.isUnknown) {
                         _currentPositionMs.value = current.toMillis().toLong()
+                    }
+                }
+                val settings = DesktopStorage.userData.value.settings
+                val dur = _durationMs.value
+                val pos = _currentPositionMs.value
+                val trackId = _currentTrack.value?.id
+                if (
+                    settings.crossfadeEnabled &&
+                    dur > 0L &&
+                    trackId != null &&
+                    crossfadeTriggeredForTrackId != trackId &&
+                    _queue.value.size > 1
+                ) {
+                    val crossfadeMs = settings.crossfadeSeconds.coerceIn(1, 12) * 1000L
+                    val remaining = dur - pos
+                    if (remaining in 1..crossfadeMs) {
+                        val fraction = (remaining.toDouble() / crossfadeMs.toDouble()).coerceIn(0.05, 1.0)
+                        runOnFx {
+                            mediaPlayer?.volume = effectiveVolume(settings) * fraction
+                        }
+                        if (remaining <= 600L) {
+                            crossfadeTriggeredForTrackId = trackId
+                            val q = _queue.value
+                            val nextIdx = if (_shuffle.value) q.indices.random() else (_queueIndex.value + 1) % q.size
+                            _queueIndex.value = nextIdx
+                            scope.launch { startTrackPlayback(q[nextIdx], fadeIn = true) }
+                            break
+                        }
                     }
                 }
                 delay(200)

@@ -183,6 +183,7 @@ import com.auramusic.music.constants.ScrobbleDelayPercentKey
 import com.auramusic.music.constants.ScrobbleDelaySecondsKey
 import com.auramusic.music.constants.ScrobbleMinSongDurationKey
 import com.auramusic.music.constants.ShowLyricsKey
+import com.auramusic.music.constants.ShuffleFewerRepeatsKey
 import com.auramusic.music.constants.ShuffleModeKey
 import com.auramusic.music.constants.ShufflePlaylistFirstKey
 import com.auramusic.music.constants.SimilarContent
@@ -555,6 +556,8 @@ class MusicService :
     private var cachedHideVideoSongs = false
     @Volatile
     private var cachedShufflePlaylistFirst = false
+    private var cachedShuffleFewerRepeats = false
+    private val recentlyShuffledMediaIds = LinkedHashSet<String>()
     @Volatile
     private var cachedAutoLoadMore = true
     @Volatile
@@ -1331,6 +1334,9 @@ class MusicService :
         }
         scope.launch {
             dataStore.data.map { it[ShufflePlaylistFirstKey] ?: false }.distinctUntilChanged().collect { cachedShufflePlaylistFirst = it }
+        }
+        scope.launch {
+            dataStore.data.map { it[ShuffleFewerRepeatsKey] ?: false }.distinctUntilChanged().collect { cachedShuffleFewerRepeats = it }
         }
         scope.launch {
             dataStore.data.map { it[AutoLoadMoreKey] ?: true }.distinctUntilChanged().collect { cachedAutoLoadMore = it }
@@ -3095,20 +3101,47 @@ class MusicService :
      * Applies a new shuffle order to the player, maintaining the current item's position.
      * If `shufflePlaylistFirst` is true, it attempts to shuffle original items separately from added items.
      */
+    private fun shuffleWithFewerRepeats(indices: List<Int>): List<Int> {
+        if (!cachedShuffleFewerRepeats || indices.size <= 1) {
+            return indices.shuffled()
+        }
+        val unplayed = mutableListOf<Int>()
+        val played = mutableListOf<Int>()
+        for (idx in indices) {
+            val mediaId = runCatching { player.getMediaItemAt(idx).mediaId }.getOrNull()
+            if (mediaId != null && mediaId in recentlyShuffledMediaIds) {
+                played.add(idx)
+            } else {
+                unplayed.add(idx)
+            }
+        }
+        unplayed.shuffle()
+        played.shuffle()
+        return unplayed + played
+    }
+
+    private fun recordPlayedForShuffle(mediaId: String?) {
+        if (mediaId.isNullOrBlank()) return
+        recentlyShuffledMediaIds.remove(mediaId)
+        recentlyShuffledMediaIds.add(mediaId)
+        if (recentlyShuffledMediaIds.size > 500) {
+            val oldest = recentlyShuffledMediaIds.firstOrNull()
+            if (oldest != null) recentlyShuffledMediaIds.remove(oldest)
+        }
+    }
+
     private fun applyShuffleOrder(
         currentIndex: Int,
         totalCount: Int,
         shufflePlaylistFirst: Boolean,
     ) {
         if (totalCount == 0) return
+        recordPlayedForShuffle(runCatching { player.getMediaItemAt(currentIndex).mediaId }.getOrNull())
 
         if (shufflePlaylistFirst && originalQueueSize > 0 && originalQueueSize < totalCount) {
             // Shuffle original items and added items separately
-            val originalIndices = (0 until originalQueueSize).filter { it != currentIndex }.toMutableList()
-            val addedIndices = (originalQueueSize until totalCount).filter { it != currentIndex }.toMutableList()
-
-            originalIndices.shuffle()
-            addedIndices.shuffle()
+            val originalIndices = shuffleWithFewerRepeats((0 until originalQueueSize).filter { it != currentIndex })
+            val addedIndices = shuffleWithFewerRepeats((originalQueueSize until totalCount).filter { it != currentIndex })
 
             val shuffledIndices = IntArray(totalCount)
             var pos = 0
@@ -3118,19 +3151,16 @@ class MusicService :
                 originalIndices.forEach { shuffledIndices[pos++] = it }
                 addedIndices.forEach { shuffledIndices[pos++] = it }
             } else {
-                (0 until originalQueueSize).shuffled().forEach { shuffledIndices[pos++] = it }
+                shuffleWithFewerRepeats((0 until originalQueueSize).toList()).forEach { shuffledIndices[pos++] = it }
                 addedIndices.forEach { shuffledIndices[pos++] = it }
             }
             player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
         } else {
-            val shuffledIndices = IntArray(totalCount) { it }
-            shuffledIndices.shuffle()
-            // Ensure current item is first in the shuffle order
-            val currentItemIndexInShuffled = shuffledIndices.indexOf(currentIndex)
-            if (currentItemIndexInShuffled != -1) { // Should always be true if totalCount > 0
-                val temp = shuffledIndices[0]
-                shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
-                shuffledIndices[currentItemIndexInShuffled] = temp
+            val remaining = shuffleWithFewerRepeats((0 until totalCount).filter { it != currentIndex })
+            val shuffledIndices = IntArray(totalCount)
+            shuffledIndices[0] = currentIndex
+            remaining.forEachIndexed { idx, itemIndex ->
+                shuffledIndices[idx + 1] = itemIndex
             }
             player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
         }

@@ -56,3 +56,4 @@ dependencyResolutionManagement {
 rootProject.name = "AuraMusic"
 include(":app")
 include(":innertube")
+include(":desktop")

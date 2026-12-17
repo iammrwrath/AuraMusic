@@ -157,20 +157,51 @@ fun DesktopSidebar(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (isExpanded) Arrangement.Start else Arrangement.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(backgroundColor)
-                        .clickable { onDestinationSelected(destination) }
-                        .padding(horizontal = if (isExpanded) 12.dp else 0.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(28.dp)
+                if (isExpanded) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(backgroundColor)
+                            .clickable { onDestinationSelected(destination) }
+                            .padding(horizontal = 12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = destination.icon,
+                                contentDescription = destination.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = destination.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(backgroundColor)
+                            .clickable { onDestinationSelected(destination) }
+                            .padding(horizontal = 4.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = destination.icon,
@@ -178,13 +209,11 @@ fun DesktopSidebar(
                             tint = contentColor,
                             modifier = Modifier.size(22.dp)
                         )
-                    }
-
-                    if (isExpanded) {
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = destination.label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = if (isSelected) MaterialTheme.colorScheme.onSurface else contentColor,

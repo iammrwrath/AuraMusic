@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackParameters
@@ -87,16 +88,34 @@ fun AudioAndMixBottomSheet(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = "Audio & Mix",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.audio_and_mix),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                AudioTelemetryPill(
+                    crossfadeEnabled = crossfadeEnabled,
+                    crossfadeSeconds = crossfadeDuration.roundToInt(),
+                    speed = speed,
+                    audioOffload = audioOffload,
+                )
+            }
+
+            AudioMixCurveVisualizer(
+                speed = speed,
+                pitch = pitch,
+                crossfadeEnabled = crossfadeEnabled,
             )
 
             // 1. DJ Transitions & Crossfade
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "DJ Transitions",
+                    text = stringResource(R.string.dj_transitions),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -107,9 +126,9 @@ fun AudioAndMixBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Crossfade", style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.crossfade_title), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Smoothly blend between tracks",
+                            stringResource(R.string.crossfade_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -126,7 +145,7 @@ fun AudioAndMixBottomSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("Crossfade Duration", style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.crossfade_duration), style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 "${crossfadeDuration.roundToInt()}s",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -146,7 +165,7 @@ fun AudioAndMixBottomSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Preserve Gapless Albums", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.preserve_gapless_albums), style = MaterialTheme.typography.bodyMedium)
                         Switch(
                             checked = crossfadeGapless,
                             onCheckedChange = { crossfadeGapless = it },
@@ -165,7 +184,7 @@ fun AudioAndMixBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Speed & Pitch",
+                        text = stringResource(R.string.speed_and_pitch),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
@@ -177,7 +196,7 @@ fun AudioAndMixBottomSheet(
                             playerConnection.player.playbackParameters = PlaybackParameters(1f, 1f)
                         },
                     ) {
-                        Text("Reset")
+                        Text(stringResource(R.string.reset))
                     }
                 }
 
@@ -185,7 +204,7 @@ fun AudioAndMixBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Speed", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.speed), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         String.format("%.2fx", speed),
                         style = MaterialTheme.typography.bodyMedium,
@@ -205,7 +224,7 @@ fun AudioAndMixBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Pitch", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.pitch), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         String.format("%.2fx", pitch),
                         style = MaterialTheme.typography.bodyMedium,
@@ -227,7 +246,7 @@ fun AudioAndMixBottomSheet(
             // 3. AutoEQ & Audio Output / Effects
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Audio Output & Effects",
+                    text = stringResource(R.string.audio_output_and_effects),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
@@ -238,9 +257,9 @@ fun AudioAndMixBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Audio Offload", style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.audio_offload), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "Hardware-accelerated playback for battery efficiency",
+                            stringResource(R.string.audio_offload_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -270,7 +289,7 @@ fun AudioAndMixBottomSheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.size(8.dp))
-                    Text("System Equalizer & AutoEQ")
+                    Text(stringResource(R.string.system_equalizer_autoeq))
                 }
             }
         }

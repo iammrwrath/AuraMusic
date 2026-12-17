@@ -1084,4 +1084,17 @@
     <string name="home_tile_signin_sub">Connect YouTube Music</string>
     <string name="home_quick_play_loading">Loading your music feed…</string>
     <string name="home_quick_play_empty">Could not load music feed right now.</string>
+    <string name="shuffle_fewer_repeats">Fewer repeats shuffle</string>
+    <string name="shuffle_fewer_repeats_desc">Prioritize unplayed tracks before repeating recently played songs</string>
+    <string name="quick_access_pinned">Quick Access</string>
+    <string name="no_matching_songs">No matching songs</string>
+    <string name="audio_and_mix">Audio &amp; Mix</string>
+    <string name="dj_transitions">DJ Transitions</string>
+    <string name="crossfade_title">Crossfade</string>
+    <string name="preserve_gapless_albums">Preserve Gapless Albums</string>
+    <string name="speed_and_pitch">Speed &amp; Pitch</string>
+    <string name="pitch">Pitch</string>
+    <string name="audio_output_and_effects">Audio Output &amp; Effects</string>
+    <string name="audio_offload_desc">Hardware-accelerated playback for battery efficiency</string>
+    <string name="system_equalizer_autoeq">System Equalizer &amp; AutoEQ</string>
 </resources>

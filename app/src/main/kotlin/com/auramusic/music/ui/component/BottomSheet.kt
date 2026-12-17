@@ -6,6 +6,9 @@
 package com.auramusic.music.ui.component
 
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,6 +60,10 @@ import kotlin.math.pow
  * Bottom Sheet
  * Modified from [ViMusic](https://github.com/vfsfitvnm/ViMusic)
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
+val LocalPlayerSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { null }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun BottomSheet(
     state: BottomSheetState,
@@ -109,67 +117,76 @@ fun BottomSheet(
             }
             .graphicsLayer {
                 val p = state.progress.coerceIn(0f, 1f)
-                val cornerRadius = (16.dp.toPx() * (1f - p)).coerceAtLeast(0f)
+                val cornerRadius = (20.dp.toPx() * (1f - p)).coerceAtLeast(0f)
                 shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+                shadowElevation = (12.dp.toPx() * (1f - p)).coerceAtLeast(0f)
                 clip = true
             }
     ) {
-        if (!state.isCollapsed && !state.isDismissed) {
-            PredictiveBackHandler { progress ->
-                val initialValue = state.value
-                try {
-                    val range = initialValue - state.collapsedBound
-                    progress.collect { event ->
-                        state.snapToAndWait(
-                            initialValue - range * event.progress.coerceIn(0f, 1f)
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalPlayerSharedTransitionScope provides this
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!state.isCollapsed && !state.isDismissed) {
+                        PredictiveBackHandler { progress ->
+                            val initialValue = state.value
+                            try {
+                                val range = initialValue - state.collapsedBound
+                                progress.collect { event ->
+                                    state.snapToAndWait(
+                                        initialValue - range * event.progress.coerceIn(0f, 1f)
+                                    )
+                                }
+                                state.collapseSoft()
+                            } catch (_: CancellationException) {
+                                state.expandSoft()
+                            }
+                        }
+                    }
+
+                    // main content (geometry morph from mini player bounds to full sheet)
+                    if (!state.isCollapsed) {
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = state.progress.coerceIn(0f, 1f)
+                                    val eased = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
+                                    alpha = ((p - 0.1f) * 3.2f).coerceIn(0f, 1f)
+                                    val morphScale = 0.92f + (0.08f * eased)
+                                    scaleX = morphScale
+                                    scaleY = morphScale
+                                    translationY = (1f - eased) * 28.dp.toPx()
+                                },
+                            content = content
                         )
                     }
-                    state.collapseSoft()
-                } catch (_: CancellationException) {
-                    state.expandSoft()
+
+                    if (!state.isExpanded && (onDismiss == null || !state.isDismissed)) {
+                        Box(
+                            modifier =
+                            Modifier
+                                .graphicsLayer {
+                                    val p = state.progress.coerceIn(0f, 1f)
+                                    alpha = (1f - (p * 3.5f)).coerceIn(0f, 1f)
+                                    val miniScale = 1f + (0.05f * p)
+                                    scaleX = miniScale
+                                    scaleY = miniScale
+                                    translationY = -p * 14.dp.toPx()
+                                }.clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { if (isExpandable) state.expandSoft() },
+                                )
+                                .focusable(false)
+                                .fillMaxWidth()
+                                .height(state.collapsedBound),
+                            content = collapsedContent,
+                        )
+                    }
                 }
             }
-        }
-
-        // main content
-        if (!state.isCollapsed) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        val p = state.progress.coerceIn(0f, 1f)
-                        val eased = ((p - 0.1f) / 0.9f).coerceIn(0f, 1f)
-                        alpha = ((p - 0.12f) * 3.5f).coerceIn(0f, 1f)
-                        val morphScale = 0.94f + (0.06f * eased)
-                        scaleX = morphScale
-                        scaleY = morphScale
-                        translationY = (1f - eased) * 24.dp.toPx()
-                    },
-                content = content
-            )
-        }
-
-        if (!state.isExpanded && (onDismiss == null || !state.isDismissed)) {
-            Box(
-                modifier =
-                Modifier
-                    .graphicsLayer {
-                        val p = state.progress.coerceIn(0f, 1f)
-                        alpha = (1f - (p * 3.5f)).coerceIn(0f, 1f)
-                        val miniScale = 1f + (0.04f * p)
-                        scaleX = miniScale
-                        scaleY = miniScale
-                        translationY = -p * 12.dp.toPx()
-                    }.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { if (isExpandable) state.expandSoft() },
-                    )
-                    .focusable(false)
-                    .fillMaxWidth()
-                    .height(state.collapsedBound),
-                content = collapsedContent,
-            )
         }
     }
 }

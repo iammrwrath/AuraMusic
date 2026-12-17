@@ -293,6 +293,13 @@ fun ListenTogetherScreen(
                 // Connected users
                 val connectedUsers = room.usersList.filter { it.isConnected }
                 val currentUserIdValue = userId ?: ""
+                if (connectedUsers.isNotEmpty()) {
+                    item(key = "taste_aura_ring") {
+                        TasteAuraRingCard(
+                            usernames = connectedUsers.map { it.username.ifBlank { "?" } },
+                        )
+                    }
+                }
                 item {
                     ConnectedUsersSection(
                         users = connectedUsers,
@@ -1520,6 +1527,70 @@ private fun UserActionDialog(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasteAuraRingCard(
+    usernames: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(64.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawCircle(
+                        brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                            colors = listOf(primary, secondary, tertiary, primary),
+                        ),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx()),
+                    )
+                }
+                Text(
+                    text = "${usernames.size}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Blended Taste Aura",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = usernames.take(4).joinToString(" • ") +
+                        if (usernames.size > 4) " +${usernames.size - 4}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

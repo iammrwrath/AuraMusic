@@ -9,15 +9,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.auramusic.music.desktop.audio.DesktopAudioPlayer
+import com.auramusic.music.desktop.data.DesktopStorage
+import com.auramusic.music.desktop.ui.components.DesktopCommandAction
+import com.auramusic.music.desktop.ui.components.DesktopCommandPalette
 import com.auramusic.music.desktop.ui.components.DesktopLyricsPanel
 import com.auramusic.music.desktop.ui.components.DesktopNavDestination
 import com.auramusic.music.desktop.ui.components.DesktopPlayerBar
@@ -34,7 +47,14 @@ import com.auramusic.music.desktop.ui.theme.AuraDesktopTheme
 
 @Composable
 fun AuraMusicDesktopApp() {
-    AuraDesktopTheme {
+    val userData by DesktopStorage.userData.collectAsState()
+    val settings = userData.settings
+
+    AuraDesktopTheme(
+        darkTheme = settings.darkTheme,
+        pureBlack = settings.pureBlack,
+        nothingMode = settings.nothingMode,
+    ) {
         var currentDestination by remember { mutableStateOf(DesktopNavDestination.HOME) }
         val navHistory = remember { mutableStateListOf(DesktopNavDestination.HOME) }
         var historyIndex by remember { mutableStateOf(0) }
@@ -43,6 +63,7 @@ fun AuraMusicDesktopApp() {
         var isLyricsOpen by remember { mutableStateOf(false) }
         var isQueueOpen by remember { mutableStateOf(false) }
         var isNowPlayingExpanded by remember { mutableStateOf(false) }
+        var isCommandPaletteOpen by remember { mutableStateOf(false) }
         var isLoginDialogOpen by remember { mutableStateOf(false) }
         var activeSearchQuery by remember { mutableStateOf("") }
 
@@ -75,6 +96,17 @@ fun AuraMusicDesktopApp() {
             modifier = Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && (event.isCtrlPressed || event.isMetaPressed) && event.key == Key.K) {
+                        isCommandPaletteOpen = !isCommandPaletteOpen
+                        true
+                    } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && isCommandPaletteOpen) {
+                        isCommandPaletteOpen = false
+                        true
+                    } else {
+                        false
+                    }
+                }
         ) {
             val isWindowWide = maxWidth >= 1100.dp
             val isSidebarExpanded = isSidebarManuallyToggled ?: isWindowWide
@@ -196,6 +228,27 @@ fun AuraMusicDesktopApp() {
                 isOpen = isLoginDialogOpen,
                 onDismiss = { isLoginDialogOpen = false },
                 onLoginSuccess = { isLoginDialogOpen = false }
+            )
+
+            // Ctrl+K Command Palette
+            DesktopCommandPalette(
+                isOpen = isCommandPaletteOpen,
+                onDismiss = { isCommandPaletteOpen = false },
+                actions = listOf(
+                    DesktopCommandAction("play_pause", "Play / Pause", "Playback") { DesktopAudioPlayer.togglePlayPause() },
+                    DesktopCommandAction("next", "Next Track", "Playback") { DesktopAudioPlayer.skipToNext() },
+                    DesktopCommandAction("prev", "Previous Track", "Playback") { DesktopAudioPlayer.skipToPrevious() },
+                    DesktopCommandAction("shuffle", "Toggle Shuffle", "Playback") { DesktopAudioPlayer.toggleShuffle() },
+                    DesktopCommandAction("repeat", "Cycle Repeat Mode", "Playback") { DesktopAudioPlayer.toggleRepeatMode() },
+                    DesktopCommandAction("ambient", "Toggle Ambient Now Playing", "View") { isNowPlayingExpanded = !isNowPlayingExpanded },
+                    DesktopCommandAction("lyrics", "Toggle Lyrics Panel", "View") { isLyricsOpen = !isLyricsOpen },
+                    DesktopCommandAction("queue", "Toggle Queue Panel", "View") { isQueueOpen = !isQueueOpen },
+                    DesktopCommandAction("nav_home", "Go to Home", "Navigation") { navigateTo(DesktopNavDestination.HOME) },
+                    DesktopCommandAction("nav_explore", "Go to Explore", "Navigation") { navigateTo(DesktopNavDestination.EXPLORE) },
+                    DesktopCommandAction("nav_search", "Go to Search", "Navigation") { navigateTo(DesktopNavDestination.SEARCH) },
+                    DesktopCommandAction("nav_library", "Go to Library", "Navigation") { navigateTo(DesktopNavDestination.LIBRARY) },
+                    DesktopCommandAction("nav_settings", "Go to Settings", "Navigation") { navigateTo(DesktopNavDestination.SETTINGS) },
+                ),
             )
         }
     }
