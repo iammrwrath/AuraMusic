@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -555,7 +556,8 @@ fun SettingsScreen(
                 top = 4.dp,
                 bottom = LocalPlayerAwareWindowInsets.current
                     .only(WindowInsetsSides.Bottom)
-                    .let { 112.dp },
+                    .asPaddingValues()
+                    .calculateBottomPadding() + 16.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(GridGap),
         ) {
