@@ -40,6 +40,7 @@ fun WizardScreen(
 
     WizardScreenContent(
         state = state,
+        onCategorySelected = { viewModel.onCategorySelected(it) },
         onDownloadDatabase = { viewModel.downloadDatabase() },
         onModelSearchQueryChanged = { viewModel.onModelSearchQueryChanged(it) },
         onModelSelected = { viewModel.onModelSelected(it) },
@@ -54,6 +55,7 @@ fun WizardScreen(
 @Composable
 private fun WizardScreenContent(
     state: WizardState,
+    onCategorySelected: (WizardDeviceCategory) -> Unit,
     onDownloadDatabase: () -> Unit,
     onModelSearchQueryChanged: (String) -> Unit,
     onModelSelected: (DeviceModel) -> Unit,
@@ -103,10 +105,12 @@ private fun WizardScreenContent(
                 ) { step ->
                     when (step) {
                         WizardStep.MODEL_SELECTION -> ModelSelectionStep(
+                            selectedCategory = state.selectedCategory,
                             searchQuery = state.modelSearchQuery,
                             models = state.models,
                             isLoading = state.isLoading,
-                            isDatabaseReady = state.isDatabaseReady,
+                            isCategoryReady = state.isCurrentCategoryReady,
+                            onCategorySelected = onCategorySelected,
                             onDownloadDatabase = onDownloadDatabase,
                             onSearchQueryChanged = onModelSearchQueryChanged,
                             onModelSelected = onModelSelected
@@ -139,12 +143,15 @@ private fun WizardScreenContent(
 
 // STEP 1: MODEL SELECTION
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModelSelectionStep(
+    selectedCategory: WizardDeviceCategory,
     searchQuery: String,
     models: List<DeviceModel>,
     isLoading: Boolean,
-    isDatabaseReady: Boolean,
+    isCategoryReady: Boolean,
+    onCategorySelected: (WizardDeviceCategory) -> Unit,
     onDownloadDatabase: () -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onModelSelected: (DeviceModel) -> Unit
@@ -158,43 +165,82 @@ private fun ModelSelectionStep(
         }
     }
 
-    if (!isDatabaseReady) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isLoading) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.eq_downloading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Button(onClick = onDownloadDatabase) {
-                    Icon(
-                        painter = painterResource(R.drawable.download),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.eq_download_db))
-                }
-            }
-        }
-        return
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
+        val categories = listOf(
+            WizardDeviceCategory.HEADPHONES to stringResource(R.string.wizard_category_headphones),
+            WizardDeviceCategory.CAR_AUDIO to stringResource(R.string.wizard_category_car_audio),
+            WizardDeviceCategory.AFTERMARKET_HEAD_UNIT to stringResource(R.string.wizard_category_head_units)
+        )
+
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        ) {
+            categories.forEachIndexed { index, (category, label) ->
+                SegmentedButton(
+                    selected = selectedCategory == category,
+                    onClick = { onCategorySelected(category) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = categories.size
+                    )
+                ) {
+                    Text(
+                        text = label,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (!isCategoryReady) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isLoading) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator()
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = stringResource(R.string.eq_downloading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    Button(onClick = onDownloadDatabase) {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.eq_download_db))
+                    }
+                }
+            }
+            return
+        }
+
+        val searchHint = when (selectedCategory) {
+            WizardDeviceCategory.HEADPHONES -> stringResource(R.string.wizard_search_model_hint)
+            WizardDeviceCategory.CAR_AUDIO -> stringResource(R.string.wizard_search_car_hint)
+            WizardDeviceCategory.AFTERMARKET_HEAD_UNIT -> stringResource(R.string.wizard_search_head_unit_hint)
+        }
+        val searchPlaceholder = when (selectedCategory) {
+            WizardDeviceCategory.HEADPHONES -> stringResource(R.string.wizard_model_placeholder)
+            WizardDeviceCategory.CAR_AUDIO -> stringResource(R.string.wizard_car_placeholder)
+            WizardDeviceCategory.AFTERMARKET_HEAD_UNIT -> stringResource(R.string.wizard_head_unit_placeholder)
+        }
+
         Text(
-            text = stringResource(R.string.wizard_search_model_hint),
+            text = searchHint,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(bottom = 16.dp)
         )
@@ -203,7 +249,7 @@ private fun ModelSelectionStep(
             value = searchQuery,
             onValueChange = onSearchQueryChanged,
             label = { Text(stringResource(R.string.wizard_model_name)) },
-            placeholder = { Text(stringResource(R.string.wizard_model_placeholder)) },
+            placeholder = { Text(searchPlaceholder) },
             leadingIcon = {
                 Icon(painterResource(R.drawable.search), contentDescription = null)
             },
@@ -413,6 +459,14 @@ private fun VariantItem(
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                if (!variant.description.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = variant.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

@@ -503,9 +503,16 @@
     <!-- EQ Wizard -->
     <string name="wizard_select_model">Select Model</string>
     <string name="wizard_select_profiles">Select Profiles</string>
+    <string name="wizard_category_headphones">Headphones</string>
+    <string name="wizard_category_car_audio">Car Stereos</string>
+    <string name="wizard_category_head_units">Head Units</string>
     <string name="wizard_search_model_hint">Search for your headphone or earphone model</string>
+    <string name="wizard_search_car_hint">Search for your car model, OEM audio system, or cabin type</string>
+    <string name="wizard_search_head_unit_hint">Search for your aftermarket stereo or head unit</string>
     <string name="wizard_model_name">Model Name</string>
     <string name="wizard_model_placeholder">e.g., Sony WH-1000XM4, Bose QuietComfort 45</string>
+    <string name="wizard_car_placeholder">e.g., Toyota Camry, Honda Civic, Bose, JBL, Sedan</string>
+    <string name="wizard_head_unit_placeholder">e.g., Pioneer NEX, Kenwood Excelon, Alpine, Sony XAV</string>
     <string name="wizard_no_models">No models found</string>
     <string name="wizard_multiple_variants">Multiple variants available</string>
     <string name="wizard_select_eq_profiles">Select EQ profiles for %s</string>

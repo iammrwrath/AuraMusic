@@ -3,6 +3,7 @@ package com.auramusic.music.ui.screens.equalizer.wizard
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.auramusic.music.eq.data.CarAudioEQDatabase
 import com.auramusic.music.eq.data.EQProfileRepository
 import com.auramusic.music.eq.data.GitHubAutoEqSearch
 import com.auramusic.music.eq.data.SavedEQProfile
@@ -21,6 +22,7 @@ import javax.inject.Inject
 /**
  * ViewModel for Wizard Screen
  * Handles device search and EQ profile selection using the AutoEQ database
+ * and bundled car audio / aftermarket head unit database.
  */
 @HiltViewModel
 class WizardViewModel @Inject constructor(
@@ -41,6 +43,25 @@ class WizardViewModel @Inject constructor(
         }
     }
 
+    fun onCategorySelected(category: WizardDeviceCategory) {
+        if (_state.value.selectedCategory == category) return
+        searchJob?.cancel()
+        _state.update {
+            it.copy(
+                selectedCategory = category,
+                modelSearchQuery = "",
+                models = emptyList(),
+                selectedModel = null,
+                variants = emptyList(),
+                selectedVariantIds = emptySet(),
+                error = null
+            )
+        }
+        if (category != WizardDeviceCategory.HEADPHONES || _state.value.isDatabaseReady) {
+            searchModels("")
+        }
+    }
+
     fun downloadDatabase() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
@@ -54,7 +75,9 @@ class WizardViewModel @Inject constructor(
                 }
             } else {
                 _state.update { it.copy(isLoading = false, isDatabaseReady = true) }
-                searchModels("")
+                if (_state.value.selectedCategory == WizardDeviceCategory.HEADPHONES) {
+                    searchModels(_state.value.modelSearchQuery)
+                }
             }
         }
     }
@@ -66,7 +89,7 @@ class WizardViewModel @Inject constructor(
 
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
-            delay(300)
+            delay(if (_state.value.selectedCategory == WizardDeviceCategory.HEADPHONES) 300 else 100)
             searchModels(query)
         }
     }
@@ -76,14 +99,46 @@ class WizardViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true, error = null) }
 
             try {
-                val groupedEntries = autoEqSearch.searchModels(query)
-
-                val models = groupedEntries.map { (modelName, entriesForModel) ->
-                    DeviceModel(
-                        id = modelName.lowercase().replace(" ", "_").replace("[^a-z0-9_]".toRegex(), ""),
-                        name = modelName,
-                        hasMultipleVariants = entriesForModel.size > 1
-                    )
+                val category = _state.value.selectedCategory
+                val models = when (category) {
+                    WizardDeviceCategory.HEADPHONES -> {
+                        val groupedEntries = autoEqSearch.searchModels(query)
+                        groupedEntries.map { (modelName, entriesForModel) ->
+                            DeviceModel(
+                                id = modelName.lowercase().replace(" ", "_").replace("[^a-z0-9_]".toRegex(), ""),
+                                name = modelName,
+                                hasMultipleVariants = entriesForModel.size > 1
+                            )
+                        }
+                    }
+                    WizardDeviceCategory.CAR_AUDIO -> {
+                        val grouped = CarAudioEQDatabase.searchModels(
+                            query = query,
+                            includeFactoryVehicles = true,
+                            includeAftermarketUnits = false
+                        )
+                        grouped.map { (modelName, entriesForModel) ->
+                            DeviceModel(
+                                id = "car_" + modelName.lowercase().replace(" ", "_").replace("[^a-z0-9_]".toRegex(), ""),
+                                name = modelName,
+                                hasMultipleVariants = entriesForModel.size > 1
+                            )
+                        }
+                    }
+                    WizardDeviceCategory.AFTERMARKET_HEAD_UNIT -> {
+                        val grouped = CarAudioEQDatabase.searchModels(
+                            query = query,
+                            includeFactoryVehicles = false,
+                            includeAftermarketUnits = true
+                        )
+                        grouped.map { (modelName, entriesForModel) ->
+                            DeviceModel(
+                                id = "hu_" + modelName.lowercase().replace(" ", "_").replace("[^a-z0-9_]".toRegex(), ""),
+                                name = modelName,
+                                hasMultipleVariants = entriesForModel.size > 1
+                            )
+                        }
+                    }
                 }
 
                 _state.update {
@@ -116,43 +171,71 @@ class WizardViewModel @Inject constructor(
 
             try {
                 val modelName = _state.value.selectedModel?.name ?: ""
+                val category = _state.value.selectedCategory
 
-                val entries = autoEqSearch.getVariantsForModel(modelName)
+                val variants = if (category == WizardDeviceCategory.HEADPHONES) {
+                    val entries = autoEqSearch.getVariantsForModel(modelName)
 
-                if (entries.isEmpty()) {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            error = "No EQ profiles found for $modelName"
+                    if (entries.isEmpty()) {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                error = "No EQ profiles found for $modelName"
+                            )
+                        }
+                        return@launch
+                    }
+
+                    entries.mapIndexed { index, entry ->
+                        val label = entry.label
+                        val isANC = label.contains("(ANC", ignoreCase = true) ||
+                                label.contains("ANC ON", ignoreCase = true) ||
+                                label.contains("ANC Off", ignoreCase = true)
+                        val isPadModified = label.contains("velour", ignoreCase = true) ||
+                                (label.contains("pad", ignoreCase = true) &&
+                                !label.contains("(sample", ignoreCase = true))
+
+                        EQProfileVariant(
+                            id = "${modelId}_${index}",
+                            modelId = modelId,
+                            name = entry.label,
+                            variant = if (entries.size > 1) {
+                                "${entry.source} - ${entry.rig}"
+                            } else {
+                                null
+                            },
+                            isANC = isANC,
+                            isPadModified = isPadModified,
+                            source = entry.source,
+                            rig = entry.rig,
+                            description = "Measured by ${entry.source} on ${entry.rig} (${entry.form})"
                         )
                     }
-                    return@launch
-                }
+                } else {
+                    val entries = CarAudioEQDatabase.getVariantsForModel(modelName)
 
-                val variants = entries.mapIndexed { index, entry ->
-                    val label = entry.label
-                    val isANC = label.contains("(ANC", ignoreCase = true) ||
-                            label.contains("ANC ON", ignoreCase = true) ||
-                            label.contains("ANC Off", ignoreCase = true)
-                    val isPadModified = label.contains("velour", ignoreCase = true) ||
-                            (label.contains("pad", ignoreCase = true) &&
-                            !label.contains("(sample", ignoreCase = true))
+                    if (entries.isEmpty()) {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                error = "No EQ profiles found for $modelName"
+                            )
+                        }
+                        return@launch
+                    }
 
-                    EQProfileVariant(
-                        id = "${modelId}_${index}",
-                        modelId = modelId,
-                        name = entry.label,
-                        variant = if (entries.size > 1) {
-                            "${entry.source} - ${entry.rig}"
-                        } else {
-                            null
-                        },
-                        isANC = isANC,
-                        isPadModified = isPadModified,
-                        source = entry.source,
-                        rig = entry.rig,
-                        description = "Measured by ${entry.source} on ${entry.rig} (${entry.form})"
-                    )
+                    val rigLabel = if (category == WizardDeviceCategory.CAR_AUDIO) "Car Audio" else "Head Unit"
+                    entries.mapIndexed { index, entry ->
+                        EQProfileVariant(
+                            id = "${modelId}_${index}",
+                            modelId = modelId,
+                            name = "${entry.modelName} (${entry.variantName})",
+                            variant = entry.variantName,
+                            source = entry.audioSystem,
+                            rig = rigLabel,
+                            description = entry.description
+                        )
+                    }
                 }
 
                 _state.update {
@@ -228,38 +311,64 @@ class WizardViewModel @Inject constructor(
                 }
 
                 val modelName = currentState.selectedModel?.name ?: "Unknown"
-
                 val profiles = mutableListOf<SavedEQProfile>()
-                val entries = autoEqSearch.getVariantsForModel(modelName)
 
-                for (variant in selectedVariants) {
-                    try {
-                        val matchingEntry = entries.find {
-                            it.label == variant.name &&
-                                    it.source == variant.source &&
-                                    it.rig == variant.rig
+                if (currentState.selectedCategory == WizardDeviceCategory.HEADPHONES) {
+                    val entries = autoEqSearch.getVariantsForModel(modelName)
+
+                    for (variant in selectedVariants) {
+                        try {
+                            val matchingEntry = entries.find {
+                                it.label == variant.name &&
+                                        it.source == variant.source &&
+                                        it.rig == variant.rig
+                            }
+
+                            if (matchingEntry != null) {
+                                val parametricEQ = autoEqSearch.loadEQ(matchingEntry)
+
+                                if (parametricEQ != null) {
+                                    val profile = SavedEQProfile(
+                                        id = variant.id,
+                                        name = variant.name,
+                                        deviceModel = variant.name,
+                                        source = variant.source,
+                                        rig = variant.rig,
+                                        bands = parametricEQ.bands,
+                                        preamp = parametricEQ.preamp,
+                                        isCustom = true,
+                                        isActive = false
+                                    )
+                                    profiles.add(profile)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Timber.w(e, "Failed to load EQ for variant %s", variant.id)
                         }
+                    }
+                } else {
+                    val carEntries = CarAudioEQDatabase.getVariantsForModel(modelName)
+                    for (variant in selectedVariants) {
+                        val matchingEntry = carEntries.find {
+                            it.variantName == variant.variant &&
+                                    it.audioSystem == variant.source
+                        } ?: carEntries.firstOrNull()
 
                         if (matchingEntry != null) {
-                            val parametricEQ = autoEqSearch.loadEQ(matchingEntry)
-
-                            if (parametricEQ != null) {
-                                val profile = SavedEQProfile(
+                            profiles.add(
+                                SavedEQProfile(
                                     id = variant.id,
                                     name = variant.name,
-                                    deviceModel = variant.name,
+                                    deviceModel = matchingEntry.modelName,
                                     source = variant.source,
                                     rig = variant.rig,
-                                    bands = parametricEQ.bands,
-                                    preamp = parametricEQ.preamp,
+                                    bands = matchingEntry.parametricEQ.bands,
+                                    preamp = matchingEntry.parametricEQ.preamp,
                                     isCustom = true,
                                     isActive = false
                                 )
-                                profiles.add(profile)
-                            }
+                            )
                         }
-                    } catch (e: Exception) {
-                        Timber.w(e, "Failed to load EQ for variant %s", variant.id)
                     }
                 }
 

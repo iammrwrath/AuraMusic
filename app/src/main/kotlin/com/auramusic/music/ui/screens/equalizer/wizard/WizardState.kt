@@ -6,6 +6,7 @@ package com.auramusic.music.ui.screens.equalizer.wizard
  */
 data class WizardState(
     val currentStep: WizardStep = WizardStep.MODEL_SELECTION,
+    val selectedCategory: WizardDeviceCategory = WizardDeviceCategory.HEADPHONES,
 
     // Step 1: Model Selection
     val modelSearchQuery: String = "",
@@ -22,6 +23,9 @@ data class WizardState(
     val error: String? = null,
     val isComplete: Boolean = false
 ) {
+    val isCurrentCategoryReady: Boolean
+        get() = selectedCategory != WizardDeviceCategory.HEADPHONES || isDatabaseReady
+
     val canProceed: Boolean
         get() = when (currentStep) {
             WizardStep.MODEL_SELECTION -> selectedModel != null
@@ -30,6 +34,12 @@ data class WizardState(
 
     val canGoBack: Boolean
         get() = currentStep != WizardStep.MODEL_SELECTION
+}
+
+enum class WizardDeviceCategory {
+    HEADPHONES,
+    CAR_AUDIO,
+    AFTERMARKET_HEAD_UNIT
 }
 
 enum class WizardStep {
