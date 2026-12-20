@@ -372,6 +372,22 @@ object CarAudioEQDatabase {
 
         // Subaru
         CarAudioProfileEntry(
+            modelName = "Subaru Legacy",
+            variantName = "Stock 6-Speaker",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Subaru OEM",
+            description = "Adds warm low-end fill and smooths dash tweeter glare in the Legacy sedan cabin",
+            parametricEQ = stockDoorCurve(subBoost = 3.0, midBassCut = -2.5, dashGlareCut = -2.0)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Subaru Legacy",
+            variantName = "Harman Kardon 12-Speaker",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Harman Kardon",
+            description = "Tightens rear-deck sub and refines upper-midrange vocal staging",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.8, cabinCut = -1.7)
+        ),
+        CarAudioProfileEntry(
             modelName = "Subaru Outback / Forester",
             variantName = "Stock 6-Speaker",
             category = CarAudioCategory.FACTORY_VEHICLE,
@@ -386,6 +402,14 @@ object CarAudioEQDatabase {
             audioSystem = "OEM Harman Kardon",
             description = "Refines Harman Kardon balance for wagon/SUV cabin",
             parametricEQ = oemLuxuryCurve(subBoost = 1.6, cabinCut = -1.6)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Subaru Crosstrek / Impreza",
+            variantName = "Stock 6-Speaker / Harman Kardon",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Subaru / Harman Kardon",
+            description = "Balanced compact hatchback tuning with deeper bass and cleaner highs",
+            parametricEQ = stockDoorCurve(subBoost = 2.8, midBassCut = -2.6, dashGlareCut = -2.0)
         ),
         CarAudioProfileEntry(
             modelName = "Subaru WRX",
@@ -501,11 +525,139 @@ object CarAudioEQDatabase {
             description = "Tightens low-mids and adds crisp vocal presence",
             parametricEQ = oemBoseCurve(subBoost = 1.8, midBassCut = -2.8, presenceBoost = 1.9)
         ),
+        CarAudioProfileEntry(
+            modelName = "Nissan Sentra / Pathfinder / Frontier",
+            variantName = "Fender / Bose / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Nissan OEM / Fender",
+            description = "Cleans up door resonance and adds sub-bass depth",
+            parametricEQ = stockDoorCurve(subBoost = 2.8, midBassCut = -2.6)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Toyota 4Runner / Tundra / Highlander",
+            variantName = "JBL Premium / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Toyota / OEM JBL",
+            description = "Fills large SUV/truck cabins with tight bass and vocal clarity",
+            parametricEQ = oemPunchyCurve(subBoost = 2.2, tweeterCut = -2.0)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Toyota Prius / GR86 / Supra",
+            variantName = "JBL / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Toyota / OEM JBL",
+            description = "Tames compact cabin glare and adds punchy low end",
+            parametricEQ = stockDoorCurve(subBoost = 2.6, midBassCut = -2.8, dashGlareCut = -2.0)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Honda Pilot / Odyssey / Ridgeline",
+            variantName = "Bose / Stock Premium",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Honda / OEM Bose",
+            description = "Balanced three-row and truck cabin tuning with crisp vocals",
+            parametricEQ = oemBoseCurve(subBoost = 1.8, midBassCut = -2.6, presenceBoost = 2.0)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Subaru Ascent / BRZ",
+            variantName = "Harman Kardon / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Subaru / Harman Kardon",
+            description = "Balances three-row SUV or coupe acoustics with clean lows",
+            parametricEQ = oemLuxuryCurve(subBoost = 2.0, cabinCut = -1.8)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Ford Explorer / Escape / Maverick / Ranger",
+            variantName = "B&O / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Ford / Bang & Olufsen",
+            description = "Controls door boom and enhances vocal and treble clarity",
+            parametricEQ = oemLuxuryCurve(subBoost = 2.0, cabinCut = -1.9)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Chevrolet Tahoe / Suburban / GMC Yukon",
+            variantName = "Bose 9/10-Speaker Centerpoint",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Bose",
+            description = "Fills full-size SUV interior with controlled sub-bass and air",
+            parametricEQ = oemBoseCurve(subBoost = 2.0, midBassCut = -2.8, presenceBoost = 2.0)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Chevrolet Corvette / Equinox",
+            variantName = "Bose Performance / Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Bose",
+            description = "Tightens Bose mid-bass and lifts upper-midrange detail",
+            parametricEQ = oemBoseCurve(subBoost = 1.6, midBassCut = -3.0, presenceBoost = 2.1)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Dodge Charger / Challenger / Durango",
+            variantName = "Alpine / Harman Kardon 19-Speaker",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Alpine / HK",
+            description = "Cuts exhaust-band resonance and balances high-output subs",
+            parametricEQ = oemPunchyCurve(subBoost = 1.8, tweeterCut = -2.2)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Jeep Grand Cherokee / Gladiator",
+            variantName = "Alpine / McIntosh 19-Speaker",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Alpine / McIntosh",
+            description = "Refined clarity and deep controlled bass for Jeep cabins",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.8, cabinCut = -1.7)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Lexus IS / ES / RX",
+            variantName = "Mark Levinson / Pioneer Stock",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Mark Levinson",
+            description = "Audiophile polish preserving Mark Levinson staging with subtle bass weight",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.5, cabinCut = -1.4)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Acura TLX / MDX / Integra",
+            variantName = "ELS Studio 3D",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM ELS Studio 3D",
+            description = "Subtle cabin cleanup for Acura's studio-tuned ELS speakers",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.6, cabinCut = -1.5)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Volvo XC60 / XC90",
+            variantName = "Harman Kardon / Bowers & Wilkins",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM HK / B&W",
+            description = "Neutral Scandinavian cabin balance with airy top-end sparkle",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.5, cabinCut = -1.4)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Porsche 911 / Macan / Taycan",
+            variantName = "Bose / Burmester High-End",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Bose / Burmester",
+            description = "Tightens sports-cabin mid-bass and smooths high-frequency reflections",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.6, cabinCut = -1.8)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Land Rover Defender / Range Rover",
+            variantName = "Meridian Surround / Signature",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "OEM Meridian",
+            description = "Balanced luxury SUV tuning with clean sub-bass extension",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.8, cabinCut = -1.6)
+        ),
+        CarAudioProfileEntry(
+            modelName = "Rivian R1T / R1S",
+            variantName = "Meridian / Rivian Elevation Audio",
+            category = CarAudioCategory.FACTORY_VEHICLE,
+            audioSystem = "Rivian / Meridian",
+            description = "Smooths EV glass-cabin reflections and tightens low-end punch",
+            parametricEQ = oemLuxuryCurve(subBoost = 1.8, cabinCut = -1.7)
+        ),
 
         // ==================== AFTERMARKET HEAD UNITS ====================
 
         CarAudioProfileEntry(
-            modelName = "Pioneer NEX Series (DMH-W4660NEX / WT7600NEX / AVH)",
+            modelName = "Pioneer NEX Series (DMH-W4660NEX / WT7600NEX / WT8600NEX / AVH)",
             variantName = "Balanced Daily Drive",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Pioneer NEX",
@@ -513,7 +665,7 @@ object CarAudioEQDatabase {
             parametricEQ = aftermarketBalancedCurve(subBoost = 2.2, airBoost = 1.8)
         ),
         CarAudioProfileEntry(
-            modelName = "Pioneer NEX Series (DMH-W4660NEX / WT7600NEX / AVH)",
+            modelName = "Pioneer NEX Series (DMH-W4660NEX / WT7600NEX / WT8600NEX / AVH)",
             variantName = "Component Speakers + Subwoofer",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Pioneer NEX + Sub",
@@ -530,7 +682,7 @@ object CarAudioEQDatabase {
         ),
 
         CarAudioProfileEntry(
-            modelName = "Kenwood Excelon (DMX958XR / DMX908S / DMX7709S)",
+            modelName = "Kenwood Excelon (DMX958XR / DMX908S / DMX1057XR / DMX7709S)",
             variantName = "Balanced Audiophile",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Kenwood Excelon",
@@ -538,16 +690,24 @@ object CarAudioEQDatabase {
             parametricEQ = aftermarketBalancedCurve(subBoost = 2.0, airBoost = 1.5)
         ),
         CarAudioProfileEntry(
-            modelName = "Kenwood Excelon (DMX958XR / DMX908S / DMX7709S)",
+            modelName = "Kenwood Excelon (DMX958XR / DMX908S / DMX1057XR / DMX7709S)",
             variantName = "Subwoofer & High-Impact",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Kenwood Excelon + Sub",
             description = "Tuned for external amp and dedicated subwoofer setups",
             parametricEQ = aftermarketSubCurve()
         ),
+        CarAudioProfileEntry(
+            modelName = "Kenwood KDC / KMM Single-DIN Series",
+            variantName = "Stock Door Speakers",
+            category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
+            audioSystem = "Kenwood Single-DIN",
+            description = "Clean vocal focus and tight bass for Kenwood single-DIN decks",
+            parametricEQ = stockDoorCurve(subBoost = 2.6, midBassCut = -2.5, airBoost = 2.0)
+        ),
 
         CarAudioProfileEntry(
-            modelName = "Alpine iLX / Halo Series (iLX-507 / W650 / Halo9 / Halo11)",
+            modelName = "Alpine iLX / Halo Series (iLX-507 / W650 / W670 / Halo9 / Halo11)",
             variantName = "Balanced Cabin",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Alpine iLX / Halo",
@@ -555,12 +715,20 @@ object CarAudioEQDatabase {
             parametricEQ = aftermarketBalancedCurve(subBoost = 2.4, airBoost = 1.2)
         ),
         CarAudioProfileEntry(
-            modelName = "Alpine iLX / Halo Series (iLX-507 / W650 / Halo9 / Halo11)",
+            modelName = "Alpine iLX / Halo Series (iLX-507 / W650 / W670 / Halo9 / Halo11)",
             variantName = "Component + Sub Setup",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Alpine + Sub",
             description = "Punchy low end with controlled 3.5 kHz crossover region",
             parametricEQ = aftermarketSubCurve()
+        ),
+        CarAudioProfileEntry(
+            modelName = "Alpine CDE / UTE Single-DIN Series",
+            variantName = "Stock / Coaxial Speakers",
+            category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
+            audioSystem = "Alpine Single-DIN",
+            description = "Balanced classic Alpine tuning with smooth highs",
+            parametricEQ = stockDoorCurve(subBoost = 2.6, midBassCut = -2.4, airBoost = 1.6)
         ),
 
         CarAudioProfileEntry(
@@ -579,6 +747,14 @@ object CarAudioEQDatabase {
             description = "Deep sub extension without muddying the lower midrange",
             parametricEQ = aftermarketSubCurve()
         ),
+        CarAudioProfileEntry(
+            modelName = "Sony DSX / MEX Single-DIN Series",
+            variantName = "Stock Door Speakers",
+            category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
+            audioSystem = "Sony Single-DIN",
+            description = "Adds warmth and clarity to Sony single-DIN receivers",
+            parametricEQ = stockDoorCurve(subBoost = 2.8, midBassCut = -2.6, airBoost = 2.0)
+        ),
 
         CarAudioProfileEntry(
             modelName = "JVC KW-M / KD Series (KW-M785BW / M560BT)",
@@ -590,7 +766,25 @@ object CarAudioEQDatabase {
         ),
 
         CarAudioProfileEntry(
-            modelName = "Android Head Unit (Teyes CC3 / Atoto S8 / Joying / Dasaita)",
+            modelName = "Stinger HEIGH10 / HORIZON10",
+            variantName = "Jeep / Truck Off-Road Audio",
+            category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
+            audioSystem = "Stinger",
+            description = "Tuned for high-noise Jeep and truck cabins with strong vocal lift",
+            parametricEQ = roadNoiseCompensationCurve()
+        ),
+
+        CarAudioProfileEntry(
+            modelName = "Clarion / Nakamichi / Blaupunkt Receivers",
+            variantName = "Balanced Classic Tuning",
+            category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
+            audioSystem = "Clarion / Nakamichi / Blaupunkt",
+            description = "Warm, natural cabin balance for classic and retro-fit head units",
+            parametricEQ = aftermarketBalancedCurve(subBoost = 2.2, airBoost = 1.6)
+        ),
+
+        CarAudioProfileEntry(
+            modelName = "Android Head Unit (Teyes CC3 / Atoto S8 / Joying / Dasaita / DuduAuto / Eonon / Xtrons)",
             variantName = "Balanced DSP",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Android Head Unit",
@@ -598,7 +792,7 @@ object CarAudioEQDatabase {
             parametricEQ = aftermarketBalancedCurve(subBoost = 2.5, airBoost = 2.0)
         ),
         CarAudioProfileEntry(
-            modelName = "Android Head Unit (Teyes CC3 / Atoto S8 / Joying / Dasaita)",
+            modelName = "Android Head Unit (Teyes CC3 / Atoto S8 / Joying / Dasaita / DuduAuto / Eonon / Xtrons)",
             variantName = "Upgraded Speakers + Sub",
             category = CarAudioCategory.AFTERMARKET_HEAD_UNIT,
             audioSystem = "Android HU + Sub",
