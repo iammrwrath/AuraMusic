@@ -158,6 +158,7 @@ fun Queue(
     showInlineLyrics: Boolean,
     playerBackground: PlayerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
     onToggleLyrics: () -> Unit = {},
+    hideCollapsedBar: Boolean = false,
 ) {
     val navController = LocalNavController.current
     val context = LocalContext.current
@@ -263,6 +264,7 @@ fun Queue(
             Box(Modifier.fillMaxSize().background(Color.Unspecified))
         },
         collapsedContent = {
+            if (hideCollapsedBar) return@BottomSheet
             if (useNewPlayerDesign) {
                 // New design
                 Row(

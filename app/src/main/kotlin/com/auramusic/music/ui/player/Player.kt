@@ -2525,6 +2525,12 @@ fun BottomSheetPlayer(
             }
         }
 
+        val isModernCanvasMode =
+            LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE &&
+                useNewPlayerDesign &&
+                mediaMetadata != null &&
+                inlineMode == NowPlayingInlineMode.MEDIA
+
         AnimatedVisibility(
             visible = !isFullScreen,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -2553,6 +2559,7 @@ fun BottomSheetPlayer(
                         NowPlayingInlineMode.LYRICS
                     }
                 },
+                hideCollapsedBar = isModernCanvasMode,
             )
         }
     }

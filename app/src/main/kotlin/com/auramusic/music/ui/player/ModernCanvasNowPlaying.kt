@@ -141,6 +141,7 @@ fun ModernCanvasNowPlaying(
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
     val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle(initialValue = Player.REPEAT_MODE_OFF)
     val activeOutput by playerConnection.service.audioDeviceAutoEqManager.activeOutput.collectAsState()
 
     val isLiked = currentSong?.song?.liked == true
@@ -519,6 +520,7 @@ fun ModernCanvasNowPlaying(
                     // Minimalist Tactile Scrubber + Elapsed / -Remaining Time
                     val safeDuration = duration.coerceAtLeast(1L)
                     val displayPosition = if (isDraggingSlider) dragSliderPos.toLong() else effectivePosition.coerceIn(0L, safeDuration)
+                    val progressFraction = (displayPosition.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Slider(
                             value = displayPosition.toFloat(),
@@ -532,14 +534,34 @@ fun ModernCanvasNowPlaying(
                                 onSeek(dragSliderPos.toLong())
                             },
                             valueRange = 0f..safeDuration.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = Color.White,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.24f),
-                            ),
+                            thumb = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                )
+                            },
+                            track = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.24f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(progressFraction)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.White),
+                                    )
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(28.dp),
+                                .height(26.dp),
                         )
 
                         Row(
@@ -570,7 +592,7 @@ fun ModernCanvasNowPlaying(
                         }
                     }
 
-                    // Crisp 5-Control Transport Row
+                    // Crisp 5-Control Transport Row: Shuffle | Prev | Play/Pause | Next | Repeat
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -651,28 +673,41 @@ fun ModernCanvasNowPlaying(
                             )
                         }
 
-                        // Sleep Timer with live active indicator
+                        // Repeat (Off -> All -> One) with glowing active dot
+                        val isRepeatActive = repeatMode != Player.REPEAT_MODE_OFF
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(onClick = onOpenSleepTimer) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val nextMode = when (repeatMode) {
+                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                                        else -> Player.REPEAT_MODE_OFF
+                                    }
+                                    playerConnection.player.repeatMode = nextMode
+                                },
+                            ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.bedtime),
-                                    contentDescription = "Sleep Timer",
-                                    tint = if (sleepTimerEnabled) accentHighlight else Color.White.copy(alpha = 0.78f),
+                                    painter = painterResource(
+                                        if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                                    ),
+                                    contentDescription = "Repeat",
+                                    tint = if (isRepeatActive) accentHighlight else Color.White.copy(alpha = 0.78f),
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
-                            if (sleepTimerEnabled) {
-                                Text(
-                                    text = "${((sleepTimerTimeLeft + 59_999L) / 60_000L).coerceAtLeast(1)}m",
-                                    color = accentHighlight,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
+                            if (isRepeatActive) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(accentHighlight),
                                 )
                             }
                         }
                     }
 
-                    // Minimal Utility Strip (Audio Studio on left, Share Lyric Card + Queue on right)
+                    // Minimal Utility Strip (Audio Studio on left, Sleep Timer + Share + Queue on right)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -706,9 +741,20 @@ fun ModernCanvasNowPlaying(
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            IconButton(
+                                onClick = onOpenSleepTimer,
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.bedtime),
+                                    contentDescription = "Sleep Timer",
+                                    tint = if (sleepTimerEnabled) accentHighlight else Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                             IconButton(
                                 onClick = { showLyricCardShare = true },
                                 modifier = Modifier.size(38.dp),
