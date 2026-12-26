@@ -8,6 +8,7 @@ package com.auramusic.music.ui.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,8 +54,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +76,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -521,48 +523,80 @@ fun ModernCanvasNowPlaying(
                     val safeDuration = duration.coerceAtLeast(1L)
                     val displayPosition = if (isDraggingSlider) dragSliderPos.toLong() else effectivePosition.coerceIn(0L, safeDuration)
                     val progressFraction = (displayPosition.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Slider(
-                            value = displayPosition.toFloat(),
-                            onValueChange = {
-                                isDraggingSlider = true
-                                dragSliderPos = it
-                            },
-                            onValueChangeFinished = {
-                                isDraggingSlider = false
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSeek(dragSliderPos.toLong())
-                            },
-                            valueRange = 0f..safeDuration.toFloat(),
-                            thumb = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(12.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.White),
-                                )
-                            },
-                            track = {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.24f)),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(progressFraction)
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(Color.White),
-                                    )
-                                }
-                            },
+                    var barWidthPx by remember { mutableFloatStateOf(1f) }
+                    val thumbSize by animateDpAsState(
+                        targetValue = if (isDraggingSlider) 15.dp else 11.dp,
+                        label = "thumbSize",
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            contentAlignment = Alignment.CenterStart,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(26.dp),
-                        )
+                                .height(26.dp)
+                                .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                                .pointerInput(safeDuration) {
+                                    detectTapGestures { offset ->
+                                        val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                        val target = (frac * safeDuration).toLong()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSeek(target)
+                                    }
+                                }
+                                .pointerInput(safeDuration) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { offset ->
+                                            isDraggingSlider = true
+                                            val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                                            dragSliderPos = frac * safeDuration
+                                        },
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            val frac = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                                            dragSliderPos = frac * safeDuration
+                                        },
+                                        onDragEnd = {
+                                            isDraggingSlider = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSeek(dragSliderPos.toLong())
+                                        },
+                                        onDragCancel = {
+                                            isDraggingSlider = false
+                                        },
+                                    )
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.24f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(progressFraction)
+                                        .height(4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        val thumbPx = thumbSize.roundToPx()
+                                        val maxOffset = (barWidthPx - thumbPx).coerceAtLeast(0f)
+                                        androidx.compose.ui.unit.IntOffset(
+                                            x = (progressFraction * maxOffset).toInt(),
+                                            y = 0,
+                                        )
+                                    }
+                                    .size(thumbSize)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                            )
+                        }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
