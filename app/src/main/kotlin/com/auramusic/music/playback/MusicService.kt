@@ -330,6 +330,12 @@ class MusicService :
     @Inject
     lateinit var listenTogetherManager: com.auramusic.music.listentogether.ListenTogetherManager
 
+    @Inject
+    lateinit var ambientSoundscapeMixer: com.auramusic.music.playback.audio.AmbientSoundscapeMixer
+
+    @Inject
+    lateinit var audioSignalPathTracker: com.auramusic.music.playback.audio.AudioSignalPathTracker
+
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
     private var lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
@@ -477,6 +483,64 @@ class MusicService :
     private val playerNormalizationProcessors = HashMap<Player, VolumeNormalizationAudioProcessor>()
     private val playerEqualizerProcessors = HashMap<Player, CustomEqualizerAudioProcessor>()
     private val playerNeuralMixProcessors = HashMap<Player, NeuralMixAudioProcessor>()
+    private val playerKaraokeCrossfeedProcessors = HashMap<Player, com.auramusic.music.playback.audio.KaraokeAndCrossfeedAudioProcessor>()
+
+    @Volatile
+    private var karaokeVocalAttenuationCached: Float = 0f
+
+    @Volatile
+    private var crossfeedEnabledCached: Boolean = false
+
+    fun getKaraokeVocalAttenuation(): Float = karaokeVocalAttenuationCached
+
+    fun isCrossfeedEnabled(): Boolean = crossfeedEnabledCached
+
+    fun setKaraokeVocalAttenuation(level: Float) {
+        val clamped = level.coerceIn(0f, 1f)
+        karaokeVocalAttenuationCached = clamped
+        playerKaraokeCrossfeedProcessors.values.forEach { it.vocalAttenuation = clamped }
+        refreshAudioSignalPath()
+    }
+
+    fun setCrossfeedEnabled(enabled: Boolean) {
+        crossfeedEnabledCached = enabled
+        playerKaraokeCrossfeedProcessors.values.forEach { it.crossfeedEnabled = enabled }
+        refreshAudioSignalPath()
+    }
+
+    fun refreshAudioSignalPath() {
+        val format = runCatching { if (::player.isInitialized) player.audioFormat else null }.getOrNull()
+        val codecLabel = when {
+            format?.sampleMimeType?.contains("opus", true) == true -> "OPUS"
+            format?.sampleMimeType?.contains("flac", true) == true -> "FLAC"
+            format?.sampleMimeType?.contains("mp4a", true) == true -> "AAC"
+            format?.sampleMimeType?.contains("mpeg", true) == true -> "MP3"
+            format?.sampleMimeType != null -> format.sampleMimeType!!.substringAfter('/').uppercase()
+            else -> "OPUS"
+        }
+        val bitrateKbps = format?.bitrate?.takeIf { it > 0 }?.div(1000)
+        val sampleRateHz = format?.sampleRate?.takeIf { it > 0 }
+        val output = audioDeviceAutoEqManager.activeOutput.value
+        val activeEqName = eqProfileRepository.activeProfile.value?.name
+        val automixLabel = when (automixMode) {
+            AutomixMode.OFF -> null
+            AutomixMode.CROSSFADE -> "Constant-Power Crossfade"
+            AutomixMode.SMART_AUTOMIX -> "Smart Automix"
+            AutomixMode.NEURALMIX_FX -> "NeuralMix SVF (${neuralMixStyle.name})"
+        }
+        audioSignalPathTracker.update(
+            codecLabel = codecLabel,
+            bitrateKbps = bitrateKbps,
+            sampleRateHz = sampleRateHz,
+            normalizationEnabled = cachedNormalizationEnabled,
+            eqProfileName = activeEqName,
+            karaokeLevel = karaokeVocalAttenuationCached,
+            crossfeedEnabled = crossfeedEnabledCached,
+            automixModeLabel = automixLabel,
+            outputDeviceName = output.deviceName,
+            isBitPerfectUsb = output.isBitPerfectUsb,
+        )
+    }
 
     private var loudnessSetupJob: Job? = null
     private var loudnessSetupGeneration: Long = 0L
@@ -1457,6 +1521,10 @@ class MusicService :
         }
         val eqProcessor = CustomEqualizerAudioProcessor()
         val neuralMixProcessor = NeuralMixAudioProcessor()
+        val karaokeCrossfeedProcessor = com.auramusic.music.playback.audio.KaraokeAndCrossfeedAudioProcessor().apply {
+            vocalAttenuation = karaokeVocalAttenuationCached
+            crossfeedEnabled = crossfeedEnabledCached
+        }
 
         val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
 
@@ -1475,7 +1543,7 @@ class MusicService :
             ExoPlayer
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
-                .setRenderersFactory(createRenderersFactory(normalizationProcessor, eqProcessor, neuralMixProcessor, silenceProcessor, useAudioTrackPlaybackParams))
+                .setRenderersFactory(createRenderersFactory(normalizationProcessor, eqProcessor, neuralMixProcessor, karaokeCrossfeedProcessor, silenceProcessor, useAudioTrackPlaybackParams))
                 .setLoadControl(
                     // Start playback once 500ms is buffered for instant audio playback response.
                     // Prioritize time over size to guarantee fast start and low memory footprint across all devices.
@@ -1508,6 +1576,7 @@ class MusicService :
         playerSilenceProcessors[player] = silenceProcessor
         playerEqualizerProcessors[player] = eqProcessor
         playerNeuralMixProcessors[player] = neuralMixProcessor
+        playerKaraokeCrossfeedProcessors[player] = karaokeCrossfeedProcessor
         equalizerService.addAudioProcessor(eqProcessor)
 
         // Lock maximum audio bitrate when Studio Max / Lossless quality is chosen
@@ -4142,6 +4211,10 @@ class MusicService :
 
     private fun createDataSourceFactory(): DataSource.Factory {
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
+            val scheme = dataSpec.uri.scheme
+            if (scheme == "content" || scheme == "file") {
+                return@Factory dataSpec
+            }
             val mediaId = dataSpec.key ?: error("No media id")
 
             val shouldBypassCache = bypassCacheForQualityChange.contains(mediaId)
@@ -4306,15 +4379,14 @@ class MusicService :
     private fun createMediaSourceFactory() =
         DefaultMediaSourceFactory(
             createDataSourceFactory(),
-            ExtractorsFactory {
-                arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
-            },
+            androidx.media3.extractor.DefaultExtractorsFactory(),
         )
 
     private fun createRenderersFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
         eqProcessor: CustomEqualizerAudioProcessor,
         neuralMixProcessor: NeuralMixAudioProcessor,
+        karaokeCrossfeedProcessor: com.auramusic.music.playback.audio.KaraokeAndCrossfeedAudioProcessor,
         silenceProcessor: SilenceDetectorAudioProcessor,
         useAudioTrackPlaybackParams: Boolean,
     ) = object : DefaultRenderersFactory(this) {
@@ -4375,6 +4447,7 @@ class MusicService :
                     arrayOf(
                         normalizationProcessor,
                         eqProcessor,
+                        karaokeCrossfeedProcessor,
                         neuralMixProcessor,
                         silenceProcessor,
                     ),
@@ -4601,6 +4674,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        runCatching { ambientSoundscapeMixer.stop() }
         audioDeviceAutoEqManager.stop()
 
         if (!::player.isInitialized) {
@@ -5201,64 +5275,72 @@ class MusicService :
     }
 
     private fun prefetchNextTrack() {
+        refreshAudioSignalPath()
         if (!gaplessPlayback) return
         prefetchNextTrackJob?.cancel()
         prefetchNextTrackJob = scope.launch(Dispatchers.IO) {
             try {
                 // Allow current track playback buffer to initialize smoothly
-                delay(1500)
+                delay(1200)
 
-                val nextIndex = withContext(Dispatchers.Main) {
-                    if (::player.isInitialized && player.hasNextMediaItem()) {
-                        player.nextMediaItemIndex
+                val upcomingIds = withContext(Dispatchers.Main) {
+                    if (!::player.isInitialized || player.mediaItemCount == 0) {
+                        emptyList()
                     } else {
-                        C.INDEX_UNSET
+                        val ids = mutableListOf<String>()
+                        var idx = player.nextMediaItemIndex
+                        val timeline = player.currentTimeline
+                        var count = 0
+                        while (idx != C.INDEX_UNSET && idx < player.mediaItemCount && count < 3) {
+                            val id = player.getMediaItemAt(idx).mediaId
+                            if (id.isNotBlank() && !id.startsWith("local:") && id !in ids) {
+                                ids.add(id)
+                            }
+                            idx = if (!timeline.isEmpty) {
+                                timeline.getNextWindowIndex(idx, player.repeatMode, player.shuffleModeEnabled)
+                            } else {
+                                C.INDEX_UNSET
+                            }
+                            count++
+                        }
+                        ids
                     }
                 }
-                if (nextIndex == C.INDEX_UNSET) return@launch
 
-                val nextMediaItem = withContext(Dispatchers.Main) {
-                    if (::player.isInitialized && nextIndex < player.mediaItemCount) {
-                        player.getMediaItemAt(nextIndex)
-                    } else {
-                        null
+                for (nextMediaId in upcomingIds) {
+                    // If already cached in memory or disk, skip prefetch
+                    if (songUrlCache[nextMediaId] != null) continue
+                    if (downloadCache.isCached(nextMediaId, 0, CHUNK_LENGTH)) continue
+                    val usePlayerCache = cachedEnableSongCache
+                    if (usePlayerCache && playerCache.isCached(nextMediaId, 0, CHUNK_LENGTH)) continue
+
+                    Timber.tag(TAG).d("PREFETCHING STREAM for instant skip/gapless: %s", nextMediaId)
+                    val song = database.songEntity(nextMediaId)
+                    val playbackData = InnerTubeXPlayer.playerResponseForPlayback(
+                        videoId = nextMediaId,
+                        audioQuality = audioQuality,
+                        connectivityManager = connectivityManager,
+                        contentHints = ContentHints(
+                            isExplicit = song?.explicit,
+                            isUploaded = song?.isUploaded,
+                        )
+                    ).getOrNull()
+
+                    if (playbackData != null && playbackData.streamUrl.isNotBlank()) {
+                        songUrlCache.put(
+                            mediaId = nextMediaId,
+                            url = playbackData.streamUrl,
+                            requestHeaders = playbackData.streamHeaders,
+                            clientName = playbackData.streamClient,
+                            expiresInSeconds = playbackData.streamExpiresInSeconds,
+                            requireBoundedRange = playbackData.requireBoundedRange,
+                            rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
+                            useRangeChunks = playbackData.useRangeChunks,
+                            expectedGeneration = songUrlCache.generation(nextMediaId),
+                        )
+                        Timber.tag(TAG).i("PREFETCH SUCCESS for instant skip/gapless: %s", nextMediaId)
                     }
-                } ?: return@launch
-
-                val nextMediaId = nextMediaItem.mediaId
-                if (nextMediaId.isBlank()) return@launch
-
-                // If already cached in memory or disk, skip prefetch
-                if (songUrlCache[nextMediaId] != null) return@launch
-                if (downloadCache.isCached(nextMediaId, 0, CHUNK_LENGTH)) return@launch
-                val usePlayerCache = cachedEnableSongCache
-                if (usePlayerCache && playerCache.isCached(nextMediaId, 0, CHUNK_LENGTH)) return@launch
-
-                Timber.tag(TAG).d("PREFETCHING STREAM for gapless playback: %s", nextMediaId)
-                val song = database.songEntity(nextMediaId)
-                val playbackData = InnerTubeXPlayer.playerResponseForPlayback(
-                    videoId = nextMediaId,
-                    audioQuality = audioQuality,
-                    connectivityManager = connectivityManager,
-                    contentHints = ContentHints(
-                        isExplicit = song?.explicit,
-                        isUploaded = song?.isUploaded,
-                    )
-                ).getOrNull()
-
-                if (playbackData != null && playbackData.streamUrl.isNotBlank()) {
-                    songUrlCache.put(
-                        mediaId = nextMediaId,
-                        url = playbackData.streamUrl,
-                        requestHeaders = playbackData.streamHeaders,
-                        clientName = playbackData.streamClient,
-                        expiresInSeconds = playbackData.streamExpiresInSeconds,
-                        requireBoundedRange = playbackData.requireBoundedRange,
-                        rangeChunkSizeBytes = playbackData.rangeChunkSizeBytes,
-                        useRangeChunks = playbackData.useRangeChunks,
-                        expectedGeneration = songUrlCache.generation(nextMediaId),
-                    )
-                    Timber.tag(TAG).i("PREFETCH SUCCESS for gapless playback: %s", nextMediaId)
+                    delay(350)
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 // Expected when skipping tracks
@@ -5492,6 +5574,7 @@ class MusicService :
     private fun releaseExoPlayer(player: ExoPlayer) {
         historyReporters.remove(player)?.close()
         playerNeuralMixProcessors.remove(player)?.resetToBypass()
+        playerKaraokeCrossfeedProcessors.remove(player)
         playerNormalizationProcessors.remove(player)
         playerSilenceProcessors.remove(player)
         playerEqualizerProcessors.remove(player)?.let(equalizerService::removeAudioProcessor)

@@ -457,4 +457,12 @@ fun NavGraphBuilder.navigationBuilder(
     composable("settings/android_auto") {
         AndroidAutoSettings(navController)
     }
+
+    composable("car_mode") {
+        CarModeScreen(navController)
+    }
+
+    composable("local_files") {
+        com.auramusic.music.ui.screens.library.LocalFilesScreen(navController)
+    }
 }

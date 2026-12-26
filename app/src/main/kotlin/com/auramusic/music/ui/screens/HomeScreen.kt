@@ -6,6 +6,7 @@
 package com.auramusic.music.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -376,8 +377,9 @@ fun HomeScreen(
                 .fillMaxSize()
                 .testTag("home_launchpad_grid"),
         ) {
-            // 0. Contextual Command Center Strip (Time-of-Day + Pure Music + Fewer Repeats)
+            // 0. Editorial Hero "Jump Back In" Music Stage (leads with music, not utility controls)
             item(key = "home_command_strip", span = { GridItemSpan(maxLineSpan) }) {
+                val context = androidx.compose.ui.platform.LocalContext.current
                 val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
                 val moodLabel = when (hour) {
                     in 5..11 -> "Morning Energy"
@@ -385,82 +387,322 @@ fun HomeScreen(
                     in 17..21 -> "Evening Unwind"
                     else -> "Late Night Focus"
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = moodLabel,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = pureMusicEnabled,
-                            onClick = {
-                                val next = !pureMusicEnabled
-                                filterAiTracks = next
-                                hideVideoSongs = next
-                            },
-                            label = { Text("Pure Music", style = MaterialTheme.typography.labelSmall) },
-                            shape = RoundedCornerShape(50),
-                        )
-                        FilterChip(
-                            selected = shuffleFewerRepeats,
-                            onClick = {
-                                shuffleFewerRepeats = !shuffleFewerRepeats
-                                if (shuffleFewerRepeats) shuffleQuickStart()
-                            },
-                            label = { Text(stringResource(R.string.shuffle_fewer_repeats), style = MaterialTheme.typography.labelSmall) },
-                            shape = RoundedCornerShape(50),
-                        )
-                    }
-                }
-            }
+                val heroThumb = mediaMetadata?.thumbnailUrl
+                    ?: speedDialItems.firstOrNull()?.thumbnail
+                    ?: newReleases.firstOrNull()?.thumbnail
+                val heroTitle = mediaMetadata?.title
+                    ?: speedDialItems.firstOrNull()?.title
+                    ?: "Jump Back In"
+                val heroSubtitle = mediaMetadata?.artists?.joinToString { it.name }
+                    ?: accountName?.takeIf { it.isNotBlank() }?.let { "Curated for $it" }
+                    ?: "Tap play to start your personalized mix"
 
-            // 1. Instant 1-Tap Action Strip (4 compact quick actions)
-            item(key = "home_quick_actions", span = { GridItemSpan(maxLineSpan) }) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_quick_action_strip"),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    QuickActionTile(
-                        label = stringResource(R.string.shuffle),
-                        iconRes = R.drawable.shuffle,
-                        isActive = true,
-                        onClick = ::shuffleQuickStart,
-                        testTag = "home_action_shuffle",
-                        modifier = Modifier.weight(1f),
+                val autoEqSuggestionState = playerConnection?.service?.audioDeviceAutoEqManager
+                    ?.suggestedAutoEq?.collectAsStateWithLifecycle()
+                val autoEqSuggestion = autoEqSuggestionState?.value
+
+                var showUrlImportDialog by rememberSaveable { mutableStateOf(false) }
+                var importUrlText by rememberSaveable { mutableStateOf("") }
+                var isImportingUrl by remember { mutableStateOf(false) }
+
+                if (showUrlImportDialog) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { if (!isImportingUrl) showUrlImportDialog = false },
+                        title = { Text("Import Spotify / Apple Music Playlist") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "Paste a public Spotify or Apple Music playlist URL to match and import tracks automatically (with duplicate protection).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                androidx.compose.material3.OutlinedTextField(
+                                    value = importUrlText,
+                                    onValueChange = { importUrlText = it },
+                                    placeholder = { Text("https://open.spotify.com/playlist/...") },
+                                    singleLine = true,
+                                    enabled = !isImportingUrl,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (isImportingUrl) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Text("Matching tracks on YouTube Music…", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                enabled = importUrlText.isNotBlank() && !isImportingUrl,
+                                onClick = {
+                                    isImportingUrl = true
+                                    scope.launch {
+                                        val res = com.auramusic.music.utils.ExternalPlaylistImporter.importFromUrl(
+                                            rawUrl = importUrlText,
+                                            database = database,
+                                        )
+                                        isImportingUrl = false
+                                        showUrlImportDialog = false
+                                        importUrlText = ""
+                                        res.onSuccess { info ->
+                                            snackbarHostState.showSnackbar(
+                                                "Imported '${info.playlistName}' (${info.importedCount} songs)",
+                                            )
+                                        }.onFailure { err ->
+                                            snackbarHostState.showSnackbar(err.message ?: "Import failed")
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text("Import")
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                enabled = !isImportingUrl,
+                                onClick = { showUrlImportDialog = false },
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
                     )
-                    QuickActionTile(
-                        label = stringResource(R.string.identify_song),
-                        iconRes = R.drawable.mic,
-                        onClick = { navController.navigate("recognition") },
-                        testTag = "home_action_recognize",
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickActionTile(
-                        label = stringResource(R.string.history),
-                        iconRes = R.drawable.history,
-                        onClick = { navController.navigate("history") },
-                        testTag = "home_action_history",
-                        modifier = Modifier.weight(1f),
-                    )
-                    QuickActionTile(
-                        label = stringResource(R.string.equalizer),
-                        iconRes = R.drawable.equalizer,
-                        onClick = { navController.navigate("equalizer") },
-                        testTag = "home_action_equalizer",
-                        modifier = Modifier.weight(1f),
-                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Optional 1-tap AutoEQ device suggestion banner
+                    if (autoEqSuggestion != null) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "AutoEQ Match for ${autoEqSuggestion.deviceName}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        text = "${autoEqSuggestion.carEntry.modelName} • ${autoEqSuggestion.carEntry.variantName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                androidx.compose.material3.TextButton(
+                                    onClick = { playerConnection?.service?.audioDeviceAutoEqManager?.acceptSuggestion() },
+                                ) {
+                                    Text("Apply", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    // Lush Editorial Hero Card
+                    Surface(
+                        onClick = {
+                            if (mediaMetadata != null && playerConnection != null) {
+                                if (isPlaying) playerConnection.player.pause() else playerConnection.player.play()
+                            } else {
+                                shuffleQuickStart()
+                            }
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(148.dp),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            if (!heroThumb.isNullOrBlank()) {
+                                coil3.compose.AsyncImage(
+                                    model = heroThumb,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            colors = listOf(
+                                                androidx.compose.ui.graphics.Color(0xE80C0C10),
+                                                androidx.compose.ui.graphics.Color(0xB80C0C10),
+                                                androidx.compose.ui.graphics.Color(0x550C0C10),
+                                            ),
+                                        ),
+                                    ),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = moodLabel.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = heroTitle,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = heroSubtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(52.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (isPlaying) R.drawable.pause else R.drawable.play,
+                                            ),
+                                            contentDescription = "Play",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(26.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Sleek Horizontal Action & Mode Rail
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_quick_action_strip"),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = ::shuffleQuickStart,
+                                label = { Text(stringResource(R.string.shuffle)) },
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.shuffle), null, modifier = Modifier.size(16.dp))
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { navController.navigate("car_mode") },
+                                label = { Text("Car Mode") },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { navController.navigate("local_files") },
+                                label = { Text("Local Audio") },
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.music_note), null, modifier = Modifier.size(16.dp))
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { navController.navigate("recognition") },
+                                label = { Text(stringResource(R.string.identify_song)) },
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.mic), null, modifier = Modifier.size(16.dp))
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = { showUrlImportDialog = true },
+                                label = { Text("Import URL") },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    scope.launch {
+                                        val res = com.auramusic.music.playback.SmartOfflineMixtapeManager.syncMixtape(
+                                            context = context,
+                                            database = database,
+                                        )
+                                        val msg = res.skippedReason
+                                            ?: "Smart Offline Mixtape: queued ${res.queuedCount} tracks"
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                                label = { Text("Offline Mix") },
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.download), null, modifier = Modifier.size(16.dp))
+                                },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = pureMusicEnabled,
+                                onClick = {
+                                    val next = !pureMusicEnabled
+                                    filterAiTracks = next
+                                    hideVideoSongs = next
+                                },
+                                label = { Text("Pure Music") },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = shuffleFewerRepeats,
+                                onClick = {
+                                    shuffleFewerRepeats = !shuffleFewerRepeats
+                                    if (shuffleFewerRepeats) shuffleQuickStart()
+                                },
+                                label = { Text(stringResource(R.string.shuffle_fewer_repeats)) },
+                                shape = RoundedCornerShape(50),
+                            )
+                        }
+                    }
                 }
             }
 

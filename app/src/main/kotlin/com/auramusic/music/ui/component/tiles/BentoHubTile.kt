@@ -66,10 +66,7 @@ fun BentoSectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        val useDotFont = LocalNothingTheme.current || LocalAppFont.current == AppFont.NOTHING_HYBRID
-    val badgeFontFamily = if (useDotFont) ndotFontFamily else geistMonoFontFamily
-
-    Row(
+        Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.weight(1f),
@@ -127,7 +124,8 @@ fun BentoSectionHeader(
 
 /**
  * High-contrast 1-tap Bento tile with icon container, title, live item count/subtitle badge,
- * and optional accent tint. Adheres strictly to Light/Dark M3 surface hierarchy and 16.dp corners.
+ * and optional accent tint. Uses crisp 1dp wireframes in Nothing OS mode and clean borderless
+ * tonal elevation in Material You / Aura mode.
  */
 @Composable
 fun BentoHubTile(
@@ -140,29 +138,38 @@ fun BentoHubTile(
     accentColor: Color? = null,
     testTag: String? = null,
 ) {
-    val useDotFont = LocalNothingTheme.current || LocalAppFont.current == AppFont.NOTHING_HYBRID
+    val isNothing = LocalNothingTheme.current
+    val useDotFont = isNothing || LocalAppFont.current == AppFont.NOTHING_HYBRID
     val badgeFontFamily = if (useDotFont) ndotFontFamily else geistMonoFontFamily
 
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val borderColor = if (accentColor != null) {
-        accentColor.copy(alpha = 0.34f)
+    val containerColor = if (isNothing) {
+        Color(0xFF141414)
     } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val tileBorder = if (isNothing) {
+        BorderStroke(
+            1.dp,
+            accentColor?.copy(alpha = 0.45f) ?: Color.White.copy(alpha = 0.16f),
+        )
+    } else {
+        null
     }
     val iconTint = accentColor ?: MaterialTheme.colorScheme.onPrimaryContainer
     val iconContainer = if (accentColor != null) {
-        accentColor.copy(alpha = 0.16f)
+        accentColor.copy(alpha = 0.15f)
     } else {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
     }
+    val tileShape = RoundedCornerShape(if (isNothing) BentoTileRadius else 20.dp)
 
     Surface(
-        shape = RoundedCornerShape(BentoTileRadius),
+        shape = tileShape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
+        border = tileBorder,
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
-            .clip(RoundedCornerShape(BentoTileRadius))
+            .clip(tileShape)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable(onClick = onClick),
     ) {
@@ -181,7 +188,7 @@ fun BentoHubTile(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(iconContainer),
                 ) {
                     Icon(
@@ -194,12 +201,13 @@ fun BentoHubTile(
 
                 if (!countBadge.isNullOrBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = BorderStroke(
-                            0.75.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        ),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f),
+                        border = if (isNothing) {
+                            BorderStroke(0.75.dp, Color.White.copy(alpha = 0.2f))
+                        } else {
+                            null
+                        },
                     ) {
                         Text(
                             text = countBadge,

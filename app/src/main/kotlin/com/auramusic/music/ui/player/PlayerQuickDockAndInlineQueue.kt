@@ -25,6 +25,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -183,13 +186,20 @@ fun InlineQueueView(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle(initialValue = emptyList())
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsStateWithLifecycle(initialValue = -1)
+    var steeringVibe by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.auramusic.music.playback.QueueVibe?>(null) }
 
     Surface(
-        shape = RoundedCornerShape(BentoTileRadius),
+        shape = RoundedCornerShape(20.dp),
         color = textColor.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, textColor.copy(alpha = 0.14f)),
+        border = if (com.auramusic.music.ui.theme.LocalNothingTheme.current) {
+            BorderStroke(1.dp, textColor.copy(alpha = 0.16f))
+        } else {
+            null
+        },
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -203,20 +213,80 @@ fun InlineQueueView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.up_next_inline),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = textColor,
-                )
-                Text(
-                    text = "${queueWindows.size}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = geistMonoFontFamily,
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = textColor.copy(alpha = 0.72f),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.up_next_inline),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = textColor,
+                    )
+                    Text(
+                        text = "${queueWindows.size}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = geistMonoFontFamily,
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = textColor.copy(alpha = 0.72f),
+                    )
+                }
+
+                Surface(
+                    onClick = {
+                        val removed = com.auramusic.music.playback.SmartQueueTools.deduplicateUpcomingQueue(playerConnection.player)
+                        val msg = if (removed > 0) "Removed $removed duplicate(s)" else "Queue already clean"
+                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = textColor.copy(alpha = 0.14f),
+                ) {
+                    Text(
+                        text = "Deduplicate",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = textColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            // Smart Queue Vibe Chips
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                items(com.auramusic.music.playback.QueueVibe.entries.size) { i ->
+                    val vibe = com.auramusic.music.playback.QueueVibe.entries[i]
+                    val isBusy = steeringVibe == vibe
+                    Surface(
+                        onClick = {
+                            if (steeringVibe != null) return@Surface
+                            steeringVibe = vibe
+                            scope.launch {
+                                val added = com.auramusic.music.playback.SmartQueueTools.steerQueueWithVibe(
+                                    playerConnection = playerConnection,
+                                    vibe = vibe,
+                                )
+                                steeringVibe = null
+                                val msg = if (added > 0) "Added $added ${vibe.label} tracks" else "No tracks found"
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = if (isBusy) textColor.copy(alpha = 0.28f) else textColor.copy(alpha = 0.12f),
+                    ) {
+                        Text(
+                            text = if (isBusy) "${vibe.label}…" else vibe.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
             }
 
             LazyColumn(
