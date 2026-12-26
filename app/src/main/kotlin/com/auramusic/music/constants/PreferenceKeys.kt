@@ -21,8 +21,33 @@ val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
 val NothingThemeKey = booleanPreferencesKey("nothingTheme")
+val ThemePresetKey = stringPreferencesKey("themePreset")
 val NothingDotMatrixFontKey = booleanPreferencesKey("nothingDotMatrixFont")
 val AppFontKey = stringPreferencesKey("appFont")
+
+enum class ThemePreset(
+    val displayName: String,
+    val subtitle: String,
+    val forceDark: Boolean = true,
+) {
+    DYNAMIC("Material You", "Wallpaper adaptive", forceDark = false),
+    NOTHING_OS("Nothing OS 5", "OLED wireframes & red"),
+    CATPPUCCIN_MOCHA("Catppuccin Mocha", "Cozy mauve & slate"),
+    NORD("Nord", "Arctic frost & polar night"),
+    TOKYO_NIGHT("Tokyo Night", "Neon midnight indigo"),
+    DRACULA("Dracula", "Vampire purple & pink"),
+    GRUVBOX("Gruvbox Dark", "Warm retro amber"),
+    ROSE_PINE("Rosé Pine", "Muted rose & pine soot"),
+    SPOTIFY_OLED("Emerald OLED", "Pure dark & vibrant green"),
+    APPLE_CRIMSON("Ruby OLED", "Pure black & crimson"),
+    MONOCHROME("Monochrome", "Minimalist black & white"),
+    CYBERPUNK("Synthwave", "Midnight violet & neon");
+
+    companion object {
+        fun fromName(name: String?): ThemePreset =
+            entries.firstOrNull { it.name == name } ?: NOTHING_OS
+    }
+}
 
 enum class AppFont(val labelRes: Int) {
     SYSTEM(com.auramusic.music.R.string.font_system),

@@ -133,6 +133,7 @@ fun ModernCanvasNowPlaying(
     onOpenQueueSheet: () -> Unit,
     onOpenMenu: () -> Unit,
     onVideoModeChange: (Boolean) -> Unit,
+    isPlayerExpanded: Boolean = true,
     nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -154,12 +155,48 @@ fun ModernCanvasNowPlaying(
             .orEmpty()
     }
 
-    val activeLyricIndex = remember(parsedLyrics, effectivePosition) {
-        if (parsedLyrics.isEmpty()) -1
-        else parsedLyrics.indexOfLast { it.time <= effectivePosition }
+    val dbTranslatedLines = remember(currentLyrics?.translatedLyrics) {
+        currentLyrics?.translatedLyrics
+            ?.takeIf { it.isNotBlank() }
+            ?.split("\n")
+            .orEmpty()
     }
-    val activeLyricLine = remember(parsedLyrics, activeLyricIndex) {
-        parsedLyrics.getOrNull(activeLyricIndex)?.text?.takeIf { it.isNotBlank() }
+
+    // Separate original language line vs English translation (supports both inline "orig^trans" and DB translatedLyrics)
+    val bilingualLyrics = remember(parsedLyrics, dbTranslatedLines) {
+        var nonEmptyIdx = 0
+        parsedLyrics.map { entry ->
+            val raw = entry.text.trim()
+            val (orig, inlineTrans) = if (raw.contains("^")) {
+                raw.substringBefore("^").trim() to raw.substringAfter("^").trim().takeIf { it.isNotBlank() }
+            } else {
+                raw to null
+            }
+            val dbTrans = if (raw.isNotBlank()) {
+                dbTranslatedLines.getOrNull(nonEmptyIdx++)?.trim()?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            BilingualLyricLine(
+                time = entry.time,
+                original = orig,
+                translation = inlineTrans ?: dbTrans,
+            )
+        }
+    }
+
+    val hasAnyTranslation = remember(bilingualLyrics) {
+        bilingualLyrics.any { !it.translation.isNullOrBlank() }
+    }
+    var showTranslationInPreview by remember(mediaMetadata.id) { mutableStateOf(true) }
+
+    val activeLyricIndex = remember(bilingualLyrics, effectivePosition) {
+        if (bilingualLyrics.isEmpty()) -1
+        else bilingualLyrics.indexOfLast { it.time <= effectivePosition }
+    }
+    // Floating lyric above canvas ALWAYS stays in original language (Spotify style, never shows ^ or translation)
+    val activeLyricLine = remember(bilingualLyrics, activeLyricIndex) {
+        bilingualLyrics.getOrNull(activeLyricIndex)?.original?.takeIf { it.isNotBlank() }
     }
 
     // Dynamic palette color for the Lyrics Preview Card
@@ -190,8 +227,8 @@ fun ModernCanvasNowPlaying(
     val accentHighlight = if (isNothing) Color(0xFFD71921) else Color(0xFF1ED760)
 
     var showRemainingTime by remember { mutableStateOf(true) }
-    var isDraggingSlider by remember { mutableStateOf(false) }
-    var dragSliderPos by remember { mutableFloatStateOf(0f) }
+    var isDraggingSlider by remember(mediaMetadata.id) { mutableStateOf(false) }
+    var dragSliderPos by remember(mediaMetadata.id) { mutableFloatStateOf(0f) }
     var showLyricCardShare by remember { mutableStateOf(false) }
     var horizontalDrag by remember { mutableFloatStateOf(0f) }
 
@@ -200,7 +237,7 @@ fun ModernCanvasNowPlaying(
             songTitle = mediaMetadata.title,
             artistName = mediaMetadata.artists.joinToString { it.name },
             coverArtUrl = mediaMetadata.thumbnailUrl,
-            lyricLines = parsedLyrics.map { it.text }.filter { it.isNotBlank() },
+            lyricLines = bilingualLyrics.map { it.original }.filter { it.isNotBlank() },
             onDismiss = { showLyricCardShare = false },
         )
     }
@@ -222,12 +259,25 @@ fun ModernCanvasNowPlaying(
     val canvasStageHeight = (screenHeightDp * 0.72f).coerceIn(480.dp, 640.dp)
     val scrollState = rememberScrollState()
 
+    val animatedCoverArt by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.AnimatedCoverArtKey,
+        defaultValue = true,
+    )
+    val animatedCanvasWifiOnly by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.AnimatedCanvasWifiOnlyKey,
+        defaultValue = false,
+    )
+    val animatedCanvasProceduralOnly by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.AnimatedCanvasProceduralOnlyKey,
+        defaultValue = false,
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF070709)),
     ) {
-        // 1. Edge-to-Edge Full-Bleed Canvas Background (Artwork or Video)
+        // 1. Edge-to-Edge Full-Bleed Canvas Background (Spotify-style Animated Canvas / Video / Breathing Art)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -256,6 +306,7 @@ fun ModernCanvasNowPlaying(
                     isLandscape = false,
                 )
             } else {
+                // Instant breathing artwork base (zero black flash while canvas video buffers)
                 AsyncImage(
                     model = mediaMetadata.thumbnailUrl,
                     contentDescription = mediaMetadata.title,
@@ -267,6 +318,21 @@ fun ModernCanvasNowPlaying(
                             scaleY = canvasScale
                         },
                 )
+
+                // Spotify-style muted looping full-bleed video canvas (only active while player is expanded)
+                if (isPlayerExpanded && animatedCoverArt && !mediaMetadata.id.startsWith("local:")) {
+                    AmbientVideoCanvas(
+                        mediaId = mediaMetadata.id,
+                        gradientColors = gradientColors,
+                        isPlaying = isPlaying,
+                        videoPlayerManager = videoPlayerManager,
+                        wifiOnly = animatedCanvasWifiOnly,
+                        proceduralOnly = animatedCanvasProceduralOnly,
+                        showScrim = false,
+                        showFallbackMotion = false,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             // Cinematic top + bottom gradient scrim for effortless legibility
@@ -309,19 +375,19 @@ fun ModernCanvasNowPlaying(
                     .padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Minimal Floating Top Bar
-                Row(
+                // Minimal Floating Top Bar (true mathematical center for Audio/Video switch)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Surface(
                         onClick = onCollapse,
                         shape = CircleShape,
                         color = Color.Black.copy(alpha = 0.34f),
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -333,43 +399,51 @@ fun ModernCanvasNowPlaying(
                         }
                     }
 
-                    if (isVideoAvailable) {
-                        SongVideoSwitch(
-                            isVideoMode = isVideoMode,
-                            isVideoAvailable = true,
-                            onModeChange = onVideoModeChange,
-                        )
-                    } else {
-                        Surface(
-                            onClick = onOpenAudioStudio,
-                            shape = RoundedCornerShape(50),
-                            color = Color.Black.copy(alpha = 0.36f),
-                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 88.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isVideoAvailable) {
+                            SongVideoSwitch(
+                                isVideoMode = isVideoMode,
+                                isVideoAvailable = true,
+                                onModeChange = onVideoModeChange,
+                            )
+                        } else {
+                            Surface(
+                                onClick = onOpenAudioStudio,
+                                shape = RoundedCornerShape(50),
+                                color = Color.Black.copy(alpha = 0.36f),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isNothing) Color(0xFFD71921) else Color(0xFF34D399)),
-                                )
-                                Text(
-                                    text = activeOutput.activeProfileName ?: activeOutput.deviceName,
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isNothing) Color(0xFFD71921) else Color(0xFF34D399)),
+                                    )
+                                    Text(
+                                        text = activeOutput.activeProfileName ?: activeOutput.deviceName,
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
 
                     Row(
+                        modifier = Modifier.align(Alignment.CenterEnd),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -816,10 +890,13 @@ fun ModernCanvasNowPlaying(
                 }
             }
 
-            // 3. Dynamic Artwork-Tinted Glass "Lyrics Preview" Card (peeking at bottom, scrolls up smoothly!)
+            // 3. Dynamic Artwork-Tinted Glass "Lyrics Preview" Card (English translation when available + 1-tap toggle)
             ModernLyricsPreviewCard(
-                parsedLyrics = parsedLyrics,
+                bilingualLyrics = bilingualLyrics,
                 activeLyricIndex = activeLyricIndex,
+                hasAnyTranslation = hasAnyTranslation,
+                showTranslation = showTranslationInPreview,
+                onToggleTranslation = { showTranslationInPreview = !showTranslationInPreview },
                 topColor = lyricsCardTopColor,
                 bottomColor = lyricsCardBottomColor,
                 textColor = cardTextColor,
@@ -848,10 +925,19 @@ fun ModernCanvasNowPlaying(
     }
 }
 
+private data class BilingualLyricLine(
+    val time: Long,
+    val original: String,
+    val translation: String?,
+)
+
 @Composable
 private fun ModernLyricsPreviewCard(
-    parsedLyrics: List<LyricsEntry>,
+    bilingualLyrics: List<BilingualLyricLine>,
     activeLyricIndex: Int,
+    hasAnyTranslation: Boolean,
+    showTranslation: Boolean,
+    onToggleTranslation: () -> Unit,
     topColor: Color,
     bottomColor: Color,
     textColor: Color,
@@ -862,13 +948,13 @@ private fun ModernLyricsPreviewCard(
     modifier: Modifier = Modifier,
 ) {
     val cardShape = RoundedCornerShape(26.dp)
-    val previewWindow = remember(parsedLyrics, activeLyricIndex) {
-        if (parsedLyrics.isEmpty()) {
+    val previewWindow = remember(bilingualLyrics, activeLyricIndex) {
+        if (bilingualLyrics.isEmpty()) {
             emptyList()
         } else {
             val start = (activeLyricIndex - 1).coerceAtLeast(0)
-            val end = (start + 5).coerceAtMost(parsedLyrics.size)
-            parsedLyrics.subList(start, end).mapIndexed { offset, entry ->
+            val end = (start + 5).coerceAtMost(bilingualLyrics.size)
+            bilingualLyrics.subList(start, end).mapIndexed { offset, entry ->
                 (start + offset) to entry
             }
         }
@@ -891,14 +977,19 @@ private fun ModernLyricsPreviewCard(
             .padding(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Card Header: "Lyrics preview" + Share Card + Expand
+            // Card Header: "Lyrics preview" + Translate toggle + Share Card + Expand
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (isNothing) "LYRICS PREVIEW" else "Lyrics preview",
+                    text = when {
+                        isNothing && hasAnyTranslation && showTranslation -> "LYRICS PREVIEW • EN"
+                        isNothing -> "LYRICS PREVIEW"
+                        hasAnyTranslation && showTranslation -> "Lyrics preview • English"
+                        else -> "Lyrics preview"
+                    },
                     color = textColor.copy(alpha = 0.92f),
                     fontFamily = if (isNothing) ndotFontFamily else null,
                     style = MaterialTheme.typography.titleSmall,
@@ -906,6 +997,27 @@ private fun ModernLyricsPreviewCard(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hasAnyTranslation) {
+                        Surface(
+                            onClick = onToggleTranslation,
+                            shape = CircleShape,
+                            color = if (showTranslation) {
+                                textColor.copy(alpha = 0.24f)
+                            } else {
+                                Color.Black.copy(alpha = 0.24f)
+                            },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.translate),
+                                    contentDescription = "Toggle Translation",
+                                    tint = textColor,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
                     Surface(
                         onClick = onShareCard,
                         shape = CircleShape,
@@ -956,8 +1068,13 @@ private fun ModernLyricsPreviewCard(
                             isPastOrCurrent -> textColor
                             else -> textColor.copy(alpha = 0.44f)
                         }
+                        val displayLine = if (showTranslation && !entry.translation.isNullOrBlank()) {
+                            entry.translation
+                        } else {
+                            entry.original
+                        }
                         Text(
-                            text = entry.text,
+                            text = displayLine,
                             color = lineColor,
                             fontSize = if (isActive) 22.sp else 20.sp,
                             lineHeight = 28.sp,

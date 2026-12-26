@@ -699,11 +699,21 @@ class MainActivity : FragmentActivity() {
                 }
         }
 
+        val themePresetName by rememberPreference(
+            com.auramusic.music.constants.ThemePresetKey,
+            defaultValue = if (nothingTheme) com.auramusic.music.constants.ThemePreset.NOTHING_OS.name
+            else com.auramusic.music.constants.ThemePreset.DYNAMIC.name,
+        )
+        val themePreset = remember(themePresetName) {
+            com.auramusic.music.constants.ThemePreset.fromName(themePresetName)
+        }
+
         MetrolistTheme(
-            darkTheme = if (nothingTheme) true else useDarkTheme,
+            darkTheme = if (themePreset.forceDark || nothingTheme) true else useDarkTheme,
             pureBlack = pureBlack,
             themeColor = themeColor,
-            nothingTheme = nothingTheme,
+            nothingTheme = themePreset == com.auramusic.music.constants.ThemePreset.NOTHING_OS,
+            themePreset = themePreset,
             appFont = appFont,
         ) {
             val currentDensity = LocalDensity.current

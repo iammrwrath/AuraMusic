@@ -108,7 +108,10 @@ fun CarModeScreen(
 
     val activeLyricLine = remember(parsedLyrics, currentPosMs) {
         if (parsedLyrics.isEmpty()) null
-        else parsedLyrics.lastOrNull { it.time <= currentPosMs }?.text?.takeIf { it.isNotBlank() }
+        else parsedLyrics.lastOrNull { it.time <= currentPosMs }?.text
+            ?.substringBefore("^")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
     }
 
     val accentColor = if (isNothing) Color(0xFFD71921) else MaterialTheme.colorScheme.primary

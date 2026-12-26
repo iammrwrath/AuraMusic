@@ -2328,6 +2328,7 @@ fun BottomSheetPlayer(
                             }
                             videoPlayerManager.setVideoMode(enabled)
                         },
+                        isPlayerExpanded = state.isExpanded,
                         nestedScrollConnection = state.preUpPostDownNestedScrollConnection,
                     )
                 } else {

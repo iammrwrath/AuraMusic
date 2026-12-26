@@ -41,10 +41,14 @@ fun MetrolistTheme(
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
     nothingTheme: Boolean = false,
+    themePreset: com.auramusic.music.constants.ThemePreset =
+        if (nothingTheme) com.auramusic.music.constants.ThemePreset.NOTHING_OS
+        else com.auramusic.music.constants.ThemePreset.DYNAMIC,
     appFont: AppFont = AppFont.NOTHING_HYBRID,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val effectiveNothing = nothingTheme || themePreset == com.auramusic.music.constants.ThemePreset.NOTHING_OS
     val effectiveThemeColor = themeColor
     // Determine if system dynamic colors should be used (Android S+ and default theme color)
     val useSystemDynamicColor = (effectiveThemeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
@@ -52,21 +56,27 @@ fun MetrolistTheme(
     // Select the appropriate color scheme generation method
     val baseColorScheme = if (useSystemDynamicColor) {
         // Use standard Material 3 dynamic color functions for system wallpaper colors
-        if (nothingTheme || darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        if (effectiveNothing || darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         // Use materialKolor only when a specific seed color is provided
         rememberDynamicColorScheme(
             seedColor = effectiveThemeColor,
-            isDark = if (nothingTheme) true else darkTheme,
+            isDark = if (effectiveNothing) true else darkTheme,
             specVersion = ColorSpec.SpecVersion.SPEC_2025,
             style = PaletteStyle.TonalSpot
         )
     }
 
-    // Apply Nothing OS minimal monochrome surfaces while preserving dynamic wallpaper accent
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, nothingTheme) {
-        if (nothingTheme) {
-            baseColorScheme.copy(
+    // Resolve curated community themes first, then Nothing OS monochrome, then Material You / Pure Black
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, effectiveNothing, themePreset) {
+        val curated = CuratedThemes.colorSchemeFor(themePreset, pureBlack)
+        when {
+            curated != null -> curated
+            effectiveNothing -> baseColorScheme.copy(
+                primary = NothingThemeColor,
+                onPrimary = Color.White,
+                primaryContainer = Color(0xFF420D11),
+                onPrimaryContainer = Color(0xFFFFDAD9),
                 secondary = Color(0xFFD4D4D8),
                 onSecondary = Color(0xFF141414),
                 secondaryContainer = Color(0xFF222224),
@@ -92,18 +102,16 @@ fun MetrolistTheme(
                 outline = Color(0xFF2E2E2E),
                 outlineVariant = Color(0xFF1F1F1F),
             )
-        } else if (darkTheme && pureBlack) {
-            baseColorScheme.pureBlack(true)
-        } else {
-            baseColorScheme
+            darkTheme && pureBlack -> baseColorScheme.pureBlack(true)
+            else -> baseColorScheme
         }
     }
 
     val defaultTypography = MaterialTheme.typography
-    val typography = remember(nothingTheme, appFont, defaultTypography) {
+    val typography = remember(effectiveNothing, appFont, defaultTypography) {
         when {
-            nothingTheme && appFont == AppFont.GEIST -> GeistTypography
-            nothingTheme -> NothingTypography
+            effectiveNothing && appFont == AppFont.GEIST -> GeistTypography
+            effectiveNothing -> NothingTypography
             appFont == AppFont.GEIST -> GeistTypography
             appFont == AppFont.NOTHING_HYBRID -> NothingTypography
             else -> defaultTypography
@@ -111,7 +119,7 @@ fun MetrolistTheme(
     }
 
     CompositionLocalProvider(
-        LocalNothingTheme provides nothingTheme,
+        LocalNothingTheme provides effectiveNothing,
         LocalAppFont provides appFont,
     ) {
         MaterialTheme(

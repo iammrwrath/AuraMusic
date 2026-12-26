@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +74,7 @@ fun AmbientVideoCanvas(
     wifiOnly: Boolean = false,
     proceduralOnly: Boolean = false,
     showScrim: Boolean = true,
+    showFallbackMotion: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -161,7 +163,7 @@ fun AmbientVideoCanvas(
 
         val videoUrl = streamData?.videoUrl
         Timber.tag("AmbientVideoCanvas").d("Resolved stream for mediaId: $mediaId, videoUrl exists: ${videoUrl != null}")
-        if (videoUrl != null && ambientExoPlayer != null) {
+        if (videoUrl != null && ambientExoPlayer === player) {
             val okHttpClient = sharedOkHttpClient
             val dataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
                 .setDefaultRequestProperties(streamData.streamHeaders)
@@ -185,6 +187,10 @@ fun AmbientVideoCanvas(
         // Video Canvas layer: keep PlayerView mounted when streaming is enabled so ExoPlayer has a surface before prepare()
         if (canStreamVideo) {
             ambientExoPlayer?.let { player ->
+                val videoAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (isVideoReady) 1f else 0f,
+                    label = "ambientVideoAlpha",
+                )
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
@@ -208,23 +214,27 @@ fun AmbientVideoCanvas(
                     onRelease = { playerView ->
                         playerView.player = null
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .alpha(videoAlpha),
                 )
             }
         }
 
         // Procedural generative motion art on top until the first video frame is rendered
-        AnimatedVisibility(
-            visible = !(canStreamVideo && isVideoReady),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            GenerativeMotionCanvas(
-                colors = gradientColors,
-                isPlaying = isPlaying,
+        if (showFallbackMotion) {
+            AnimatedVisibility(
+                visible = !(canStreamVideo && isVideoReady),
+                enter = fadeIn(),
+                exit = fadeOut(),
                 modifier = Modifier.fillMaxSize(),
-            )
+            ) {
+                GenerativeMotionCanvas(
+                    colors = gradientColors,
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // Overlay scrim: Smooth top & bottom vignette for text contrast (only when showScrim is true)
