@@ -9,6 +9,8 @@ on:
     # `values/` directory is deliberately not listed, so English string
     # changes still build.
     paths-ignore:
+      - "**.md"
+      - "docs/**"
       - "app/src/main/res/values-*/strings.xml"
       - "app/src/main/res/values-*/metrolist_strings.xml"
       - "fastlane/**"
@@ -83,6 +85,7 @@ jobs:
           for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "::group::Gradle PR Debug Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
             if ./gradlew --console=plain :app:assembleDebug --warning-mode summary \
+              --build-cache \
               --max-workers=2 \
               -Dorg.gradle.internal.http.connectionTimeout=60000 \
               -Dorg.gradle.internal.http.socketTimeout=60000 \
@@ -116,3 +119,4 @@ jobs:
         with:
           name: app-universal-debug-pr-${{ github.event.number }}
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 5
