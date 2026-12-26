@@ -4,9 +4,10 @@ on:
   push:
     branches: ["main"]
     paths-ignore:
+      - "**.md"
+      - "docs/**"
       - "fastlane/**"
       - "assets/**"
-      - ".github/**/*.md"
       - ".github/FUNDING.yml"
       - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
@@ -19,7 +20,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -156,6 +157,7 @@ jobs:
           for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "::group::Gradle Release Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
             if ./gradlew --console=plain :app:assembleRelease --warning-mode summary \
+              --build-cache \
               --max-workers=2 \
               -Dorg.gradle.internal.http.connectionTimeout=60000 \
               -Dorg.gradle.internal.http.socketTimeout=60000 \
@@ -227,6 +229,7 @@ jobs:
         with:
           name: AuraMusic
           path: app/build/outputs/apk/release/out/*.apk
+          retention-days: 1
 
   update-docs:
     name: Update Documentation Links
@@ -398,6 +401,7 @@ jobs:
           for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
             echo "::group::Gradle Nightly Build (attempt $ATTEMPT/$MAX_ATTEMPTS)"
             if ./gradlew --console=plain :app:assembleRelease --warning-mode summary \
+              --build-cache \
               --max-workers=2 \
               -Dorg.gradle.internal.http.connectionTimeout=60000 \
               -Dorg.gradle.internal.http.socketTimeout=60000 \
@@ -467,6 +471,7 @@ jobs:
         with:
           name: app-nightly
           path: app/build/outputs/apk/release/out/*.apk
+          retention-days: 1
 
   publish-nightly:
     name: Publish Nightly Prerelease
