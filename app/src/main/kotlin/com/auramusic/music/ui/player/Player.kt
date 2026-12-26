@@ -2260,6 +2260,77 @@ fun BottomSheetPlayer(
             }
 
             else -> {
+                var showModernAudioSheet by rememberSaveable { mutableStateOf(false) }
+                if (showModernAudioSheet) {
+                    AudioAndMixBottomSheet(
+                        onDismiss = { showModernAudioSheet = false },
+                    )
+                }
+
+                if (useNewPlayerDesign && mediaMetadata != null && inlineMode == NowPlayingInlineMode.MEDIA) {
+                    val currentMeta = mediaMetadata!!
+                    ModernCanvasNowPlaying(
+                        mediaMetadata = currentMeta,
+                        gradientColors = gradientColors,
+                        effectivePosition = effectivePosition,
+                        duration = duration,
+                        isPlaying = isPlaying,
+                        isVideoMode = isVideoMode,
+                        isVideoAvailable = isVideoAvailable,
+                        videoPlayerManager = videoPlayerManager,
+                        sleepTimerEnabled = sleepTimerEnabled,
+                        sleepTimerTimeLeft = sleepTimerTimeLeft,
+                        onCollapse = { state.collapseSoft() },
+                        onSeek = { targetMs ->
+                            if (isCasting) {
+                                castHandler?.seekTo(targetMs)
+                            } else if (isVideoMode) {
+                                videoPlayerManager.seekTo(targetMs)
+                                playerConnection.player.seekTo(targetMs)
+                            } else {
+                                playerConnection.player.seekTo(targetMs)
+                            }
+                            position = targetMs
+                        },
+                        onOpenAudioStudio = { showModernAudioSheet = true },
+                        onOpenSleepTimer = {
+                            if (sleepTimerEnabled) {
+                                playerConnection.service.sleepTimer?.clear()
+                            } else {
+                                showSleepTimerDialog = true
+                            }
+                        },
+                        onOpenFullLyrics = {
+                            inlineMode = NowPlayingInlineMode.LYRICS
+                            showInlineLyrics = true
+                        },
+                        onOpenQueueSheet = { queueSheetState.expandSoft() },
+                        onOpenMenu = {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = currentMeta,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show {
+                                            ShowMediaInfo(currentMeta.id)
+                                        }
+                                    },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                        onVideoModeChange = { enabled ->
+                            if (!enabled) {
+                                val videoPos = videoPlayerManager.videoPlayer.value?.currentPosition
+                                if (videoPos != null && videoPos > 0) {
+                                    position = videoPos
+                                }
+                            }
+                            videoPlayerManager.setVideoMode(enabled)
+                        },
+                        nestedScrollConnection = state.preUpPostDownNestedScrollConnection,
+                    )
+                } else {
                 val bottomPadding by animateDpAsState(
                     targetValue = if (isFullScreen) 0.dp else queueSheetState.collapsedBound,
                     label = "bottomPadding",
@@ -2449,6 +2520,7 @@ fun BottomSheetPlayer(
                     )
 
                     Spacer(Modifier.height(16.dp))
+                }
                 }
             }
         }

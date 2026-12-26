@@ -1,0 +1,904 @@
+/**
+ * Metrolist Project (C) 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.auramusic.music.ui.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import coil3.compose.AsyncImage
+import com.auramusic.music.LocalPlayerConnection
+import com.auramusic.music.R
+import com.auramusic.music.extensions.togglePlayPause
+import com.auramusic.music.lyrics.LyricsEntry
+import com.auramusic.music.lyrics.LyricsUtils
+import com.auramusic.music.models.MediaMetadata
+import com.auramusic.music.playback.video.VideoPlayerManager
+import com.auramusic.music.ui.component.CastButton
+import com.auramusic.music.ui.component.LyricCardShareSheet
+import com.auramusic.music.ui.theme.LocalNothingTheme
+import com.auramusic.music.ui.theme.geistMonoFontFamily
+import com.auramusic.music.ui.theme.ndotFontFamily
+import com.auramusic.music.utils.makeTimeString
+
+/**
+ * Modern Spotify-inspired Full-Bleed Canvas Now Playing experience — elevated with:
+ * - Edge-to-edge full-bleed canvas artwork with gentle breathing motion (or Video mode)
+ * - Spring-animated floating active synced lyric overlay directly above the track row
+ * - Compact 48dp artwork + bold track/artist + explicit badge + Like button
+ * - Tactile minimalist scrubber with elapsed & -remaining countdown
+ * - Crisp circular Play/Pause transport with Shuffle glow dot & Sleep Timer
+ * - Dynamic artwork-tinted glass Lyrics Preview Card peeking cleanly at the bottom
+ *   (with 1-tap seek on lines, Share Lyric Card, and Fullscreen expand)
+ * - Scrollable feed revealing the full Lyrics Preview + Smart Queue below the fold
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModernCanvasNowPlaying(
+    mediaMetadata: MediaMetadata,
+    gradientColors: List<Color>,
+    effectivePosition: Long,
+    duration: Long,
+    isPlaying: Boolean,
+    isVideoMode: Boolean,
+    isVideoAvailable: Boolean,
+    videoPlayerManager: VideoPlayerManager,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
+    onCollapse: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onOpenAudioStudio: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    onOpenFullLyrics: () -> Unit,
+    onOpenQueueSheet: () -> Unit,
+    onOpenMenu: () -> Unit,
+    onVideoModeChange: (Boolean) -> Unit,
+    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val haptic = LocalHapticFeedback.current
+    val isNothing = LocalNothingTheme.current
+
+    val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+    val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val activeOutput by playerConnection.service.audioDeviceAutoEqManager.activeOutput.collectAsState()
+
+    val isLiked = currentSong?.song?.liked == true
+    val parsedLyrics = remember(currentLyrics?.lyrics) {
+        currentLyrics?.lyrics
+            ?.takeIf { it.isNotBlank() && it != "LYRICS_NOT_FOUND" }
+            ?.let { LyricsUtils.parseLyrics(it) }
+            .orEmpty()
+    }
+
+    val activeLyricIndex = remember(parsedLyrics, effectivePosition) {
+        if (parsedLyrics.isEmpty()) -1
+        else parsedLyrics.indexOfLast { it.time <= effectivePosition }
+    }
+    val activeLyricLine = remember(parsedLyrics, activeLyricIndex) {
+        parsedLyrics.getOrNull(activeLyricIndex)?.text?.takeIf { it.isNotBlank() }
+    }
+
+    // Dynamic palette color for the Lyrics Preview Card
+    val rawAccent = remember(gradientColors, isNothing) {
+        if (isNothing) {
+            Color(0xFFD71921)
+        } else {
+            gradientColors.firstOrNull { it.luminance() in 0.08f..0.72f }
+                ?: gradientColors.firstOrNull()
+                ?: Color(0xFF4F46E5)
+        }
+    }
+
+    // Rich, high-contrast card tint (never washed-out white or muddy black)
+    val lyricsCardTopColor = remember(rawAccent, isNothing) {
+        if (isNothing) Color(0xFF141414)
+        else lerpColor(rawAccent, Color.Black, 0.16f)
+    }
+    val lyricsCardBottomColor = remember(rawAccent, isNothing) {
+        if (isNothing) Color(0xFF0A0A0A)
+        else lerpColor(rawAccent, Color.Black, 0.42f)
+    }
+    val cardTextColor = remember(lyricsCardTopColor, isNothing) {
+        if (isNothing) Color.White
+        else if (lyricsCardTopColor.luminance() > 0.52f) Color(0xFF111114) else Color.White
+    }
+
+    val accentHighlight = if (isNothing) Color(0xFFD71921) else Color(0xFF1ED760)
+
+    var showRemainingTime by remember { mutableStateOf(true) }
+    var isDraggingSlider by remember { mutableStateOf(false) }
+    var dragSliderPos by remember { mutableFloatStateOf(0f) }
+    var showLyricCardShare by remember { mutableStateOf(false) }
+    var horizontalDrag by remember { mutableFloatStateOf(0f) }
+
+    if (showLyricCardShare) {
+        LyricCardShareSheet(
+            songTitle = mediaMetadata.title,
+            artistName = mediaMetadata.artists.joinToString { it.name },
+            coverArtUrl = mediaMetadata.thumbnailUrl,
+            lyricLines = parsedLyrics.map { it.text }.filter { it.isNotBlank() },
+            onDismiss = { showLyricCardShare = false },
+        )
+    }
+
+    // Subtle breathing Canvas scale while playing
+    val infiniteTransition = rememberInfiniteTransition(label = "canvasBreath")
+    val canvasScale by infiniteTransition.animateFloat(
+        initialValue = 1.04f,
+        targetValue = if (isPlaying) 1.10f else 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "canvasZoom",
+    )
+
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp.dp
+    // Position the main stage so the Lyrics Preview card peeks cleanly at the bottom ~165dp
+    val canvasStageHeight = (screenHeightDp * 0.72f).coerceIn(480.dp, 640.dp)
+    val scrollState = rememberScrollState()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF070709)),
+    ) {
+        // 1. Edge-to-Edge Full-Bleed Canvas Background (Artwork or Video)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(canvasStageHeight + 90.dp)
+                .pointerInput(mediaMetadata.id) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { horizontalDrag = 0f },
+                        onHorizontalDrag = { _, delta -> horizontalDrag += delta },
+                        onDragEnd = {
+                            if (horizontalDrag < -110f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                playerConnection.seekToNext()
+                            } else if (horizontalDrag > 110f) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                playerConnection.seekToPrevious()
+                            }
+                            horizontalDrag = 0f
+                        },
+                    )
+                },
+        ) {
+            if (isVideoMode) {
+                PlayerVideoView(
+                    videoPlayerManager = videoPlayerManager,
+                    modifier = Modifier.fillMaxSize(),
+                    isLandscape = false,
+                )
+            } else {
+                AsyncImage(
+                    model = mediaMetadata.thumbnailUrl,
+                    contentDescription = mediaMetadata.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = canvasScale
+                            scaleY = canvasScale
+                        },
+                )
+            }
+
+            // Cinematic top + bottom gradient scrim for effortless legibility
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.55f),
+                            0.18f to Color.Transparent,
+                            0.42f to Color.Black.copy(alpha = 0.18f),
+                            0.68f to Color(0xFF070709).copy(alpha = 0.78f),
+                            0.88f to Color(0xFF070709).copy(alpha = 0.96f),
+                            1.0f to Color(0xFF070709),
+                        ),
+                    ),
+            )
+        }
+
+        // 2. Scrollable Vertical Now Playing Feed
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (nestedScrollConnection != null) {
+                        Modifier.nestedScroll(nestedScrollConnection)
+                    } else {
+                        Modifier
+                    },
+                )
+                .verticalScroll(scrollState)
+                .navigationBarsPadding(),
+        ) {
+            // Top Stage (over full-bleed canvas)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(canvasStageHeight)
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Minimal Floating Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Surface(
+                        onClick = onCollapse,
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.34f),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.expand_more),
+                                contentDescription = "Collapse",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    if (isVideoAvailable) {
+                        SongVideoSwitch(
+                            isVideoMode = isVideoMode,
+                            isVideoAvailable = true,
+                            onModeChange = onVideoModeChange,
+                        )
+                    } else {
+                        Surface(
+                            onClick = onOpenAudioStudio,
+                            shape = RoundedCornerShape(50),
+                            color = Color.Black.copy(alpha = 0.36f),
+                            border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isNothing) Color(0xFFD71921) else Color(0xFF34D399)),
+                                )
+                                Text(
+                                    text = activeOutput.activeProfileName ?: activeOutput.deviceName,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.size(40.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CastButton(tintColor = Color.White)
+                        }
+                        Surface(
+                            onClick = onOpenMenu,
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.34f),
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.more_vert),
+                                    contentDescription = "More",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bottom-anchored Controls Cluster over Canvas
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    // Floating Active Synced Lyric Line right over the Canvas!
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable(enabled = parsedLyrics.isNotEmpty()) { onOpenFullLyrics() },
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
+                        AnimatedContent(
+                            targetState = activeLyricLine.orEmpty(),
+                            transitionSpec = {
+                                (slideInVertically(animationSpec = spring(stiffness = 380f)) { it / 3 } + fadeIn(tween(220))) togetherWith
+                                    (slideOutVertically(animationSpec = tween(180)) { -it / 3 } + fadeOut(tween(160)))
+                            },
+                            label = "floatingLiveLyric",
+                        ) { line ->
+                            if (line.isNotBlank()) {
+                                Text(
+                                    text = line,
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    lineHeight = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        shadow = Shadow(
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            offset = Offset(0f, 3f),
+                                            blurRadius = 12f,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+
+                    // Compact Mini-Artwork + Bold Title + Artist + Like Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AsyncImage(
+                            model = mediaMetadata.thumbnailUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
+                        )
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = mediaMetadata.title,
+                                color = Color.White,
+                                fontFamily = if (isNothing) ndotFontFamily else null,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier.basicMarquee(),
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (mediaMetadata.explicit) {
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = Color.White.copy(alpha = 0.24f),
+                                    ) {
+                                        Text(
+                                            text = "E",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = mediaMetadata.artists.joinToString { it.name },
+                                    color = Color.White.copy(alpha = 0.76f),
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        val likeScale by animateFloatAsState(
+                            targetValue = if (isLiked) 1.12f else 1f,
+                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 500f),
+                            label = "likeScale",
+                        )
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                playerConnection.toggleLike()
+                            },
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = likeScale
+                                scaleY = likeScale
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isLiked) R.drawable.favorite else R.drawable.favorite_border,
+                                ),
+                                contentDescription = "Like",
+                                tint = if (isLiked) accentHighlight else Color.White,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                    }
+
+                    // Minimalist Tactile Scrubber + Elapsed / -Remaining Time
+                    val safeDuration = duration.coerceAtLeast(1L)
+                    val displayPosition = if (isDraggingSlider) dragSliderPos.toLong() else effectivePosition.coerceIn(0L, safeDuration)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Slider(
+                            value = displayPosition.toFloat(),
+                            onValueChange = {
+                                isDraggingSlider = true
+                                dragSliderPos = it
+                            },
+                            onValueChangeFinished = {
+                                isDraggingSlider = false
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSeek(dragSliderPos.toLong())
+                            },
+                            valueRange = 0f..safeDuration.toFloat(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(28.dp),
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = makeTimeString(displayPosition),
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = geistMonoFontFamily,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                            )
+                            Text(
+                                text = if (showRemainingTime && duration > 0L) {
+                                    "-${makeTimeString((safeDuration - displayPosition).coerceAtLeast(0L))}"
+                                } else {
+                                    makeTimeString(duration)
+                                },
+                                color = Color.White.copy(alpha = 0.72f),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = geistMonoFontFamily,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                modifier = Modifier.clickable { showRemainingTime = !showRemainingTime },
+                            )
+                        }
+                    }
+
+                    // Crisp 5-Control Transport Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Shuffle with glowing active dot
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                                },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.shuffle),
+                                    contentDescription = "Shuffle",
+                                    tint = if (shuffleModeEnabled) accentHighlight else Color.White.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (shuffleModeEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(accentHighlight),
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToPrevious()
+                            },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.skip_previous),
+                                contentDescription = "Previous",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+
+                        // Signature Crisp Circular Play/Pause Button
+                        Surface(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                playerConnection.player.togglePlayPause()
+                            },
+                            shape = CircleShape,
+                            color = if (isNothing) Color(0xFFD71921) else Color.White,
+                            modifier = Modifier.size(64.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                    contentDescription = "Play/Pause",
+                                    tint = if (isNothing) Color.White else Color.Black,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToNext()
+                            },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.skip_next),
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
+
+                        // Sleep Timer with live active indicator
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconButton(onClick = onOpenSleepTimer) {
+                                Icon(
+                                    painter = painterResource(R.drawable.bedtime),
+                                    contentDescription = "Sleep Timer",
+                                    tint = if (sleepTimerEnabled) accentHighlight else Color.White.copy(alpha = 0.78f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (sleepTimerEnabled) {
+                                Text(
+                                    text = "${((sleepTimerTimeLeft + 59_999L) / 60_000L).coerceAtLeast(1)}m",
+                                    color = accentHighlight,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+
+                    // Minimal Utility Strip (Audio Studio on left, Share Lyric Card + Queue on right)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            onClick = onOpenAudioStudio,
+                            shape = RoundedCornerShape(50),
+                            color = Color.White.copy(alpha = 0.10f),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.graphic_eq),
+                                    contentDescription = "Audio Studio",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Audio Studio",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { showLyricCardShare = true },
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.share),
+                                    contentDescription = "Share Lyric Card",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenQueueSheet,
+                                modifier = Modifier.size(38.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.queue_music),
+                                    contentDescription = "Queue",
+                                    tint = Color.White.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Dynamic Artwork-Tinted Glass "Lyrics Preview" Card (peeking at bottom, scrolls up smoothly!)
+            ModernLyricsPreviewCard(
+                parsedLyrics = parsedLyrics,
+                activeLyricIndex = activeLyricIndex,
+                topColor = lyricsCardTopColor,
+                bottomColor = lyricsCardBottomColor,
+                textColor = cardTextColor,
+                isNothing = isNothing,
+                onSeekToLine = { timeMs ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSeek(timeMs)
+                },
+                onShareCard = { showLyricCardShare = true },
+                onExpandFullscreen = onOpenFullLyrics,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            // 4. Below-the-Fold Inline Smart Queue Card
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .padding(top = 8.dp, bottom = 24.dp),
+            ) {
+                InlineQueueView(textColor = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModernLyricsPreviewCard(
+    parsedLyrics: List<LyricsEntry>,
+    activeLyricIndex: Int,
+    topColor: Color,
+    bottomColor: Color,
+    textColor: Color,
+    isNothing: Boolean,
+    onSeekToLine: (Long) -> Unit,
+    onShareCard: () -> Unit,
+    onExpandFullscreen: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardShape = RoundedCornerShape(26.dp)
+    val previewWindow = remember(parsedLyrics, activeLyricIndex) {
+        if (parsedLyrics.isEmpty()) {
+            emptyList()
+        } else {
+            val start = (activeLyricIndex - 1).coerceAtLeast(0)
+            val end = (start + 5).coerceAtMost(parsedLyrics.size)
+            parsedLyrics.subList(start, end).mapIndexed { offset, entry ->
+                (start + offset) to entry
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(topColor, bottomColor),
+                ),
+            )
+            .border(
+                width = 1.dp,
+                color = if (isNothing) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.16f),
+                shape = cardShape,
+            )
+            .clickable { onExpandFullscreen() }
+            .padding(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Card Header: "Lyrics preview" + Share Card + Expand
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (isNothing) "LYRICS PREVIEW" else "Lyrics preview",
+                    color = textColor.copy(alpha = 0.92f),
+                    fontFamily = if (isNothing) ndotFontFamily else null,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onShareCard,
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.24f),
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.share),
+                                contentDescription = "Share Lyric Card",
+                                tint = textColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onExpandFullscreen,
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.24f),
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                painter = painterResource(R.drawable.lyrics),
+                                contentDescription = "Full Lyrics",
+                                tint = textColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (previewWindow.isEmpty()) {
+                Text(
+                    text = "Synced lyrics will appear here when available. Tap to search or open full lyrics.",
+                    color = textColor.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    lineHeight = 22.sp,
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    previewWindow.forEach { (index, entry) ->
+                        val isPastOrCurrent = index <= activeLyricIndex
+                        val isActive = index == activeLyricIndex
+                        val lineColor = when {
+                            isNothing && isActive -> Color(0xFFD71921)
+                            isPastOrCurrent -> textColor
+                            else -> textColor.copy(alpha = 0.44f)
+                        }
+                        Text(
+                            text = entry.text,
+                            color = lineColor,
+                            fontSize = if (isActive) 22.sp else 20.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSeekToLine(entry.time) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun lerpColor(start: Color, end: Color, fraction: Float): Color {
+    val t = fraction.coerceIn(0f, 1f)
+    return Color(
+        red = start.red + (end.red - start.red) * t,
+        green = start.green + (end.green - start.green) * t,
+        blue = start.blue + (end.blue - start.blue) * t,
+        alpha = start.alpha + (end.alpha - start.alpha) * t,
+    )
+}
