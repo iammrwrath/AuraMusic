@@ -562,6 +562,29 @@ fun AudioAndMixBottomSheet(
                     )
                 }
 
+                var hardwareDeckTransport by rememberPreference(
+                    com.auramusic.music.constants.HardwareDeckTransportKey,
+                    defaultValue = false,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Tactile Hardware Deck", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Switch Now Playing transport to segmented hardware deck controls",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = hardwareDeckTransport,
+                        onCheckedChange = { hardwareDeckTransport = it },
+                    )
+                }
+
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
                 val currentMeta by playerConnection.mediaMetadata.collectAsState()

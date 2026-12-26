@@ -146,6 +146,11 @@ fun ModernCanvasNowPlaying(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle(initialValue = Player.REPEAT_MODE_OFF)
     val activeOutput by playerConnection.service.audioDeviceAutoEqManager.activeOutput.collectAsState()
+    val signalPath by playerConnection.service.audioSignalPathTracker.signalPath.collectAsState()
+    val hardwareDeckTransport by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.HardwareDeckTransportKey,
+        defaultValue = false,
+    )
 
     val isLiked = currentSong?.song?.liked == true
     val parsedLyrics = remember(currentLyrics?.lyrics) {
@@ -539,6 +544,11 @@ fun ModernCanvasNowPlaying(
                                 maxLines = 1,
                                 modifier = Modifier.basicMarquee(),
                             )
+                            val artistText = mediaMetadata.artists.joinToString { it.name }
+                            val albumTitle = mediaMetadata.album?.title
+                                ?.takeIf { it.isNotBlank() && !it.equals(mediaMetadata.title, ignoreCase = true) }
+                            val richSubtitle = if (albumTitle != null) "$artistText • $albumTitle" else artistText
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -557,10 +567,25 @@ fun ModernCanvasNowPlaying(
                                         )
                                     }
                                 }
+                                Surface(
+                                    onClick = onOpenAudioStudio,
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = rawAccent.copy(alpha = 0.28f),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.20f)),
+                                ) {
+                                    Text(
+                                        text = signalPath.qualityBadge,
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                    )
+                                }
                                 Text(
-                                    text = mediaMetadata.artists.joinToString { it.name },
-                                    color = Color.White.copy(alpha = 0.76f),
-                                    fontSize = 14.sp,
+                                    text = richSubtitle,
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 13.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -593,7 +618,7 @@ fun ModernCanvasNowPlaying(
                         }
                     }
 
-                    // Minimalist Tactile Scrubber + Elapsed / -Remaining Time
+                    // Minimalist Tactile Scrubber + Artwork-Tinted Glow + Floating Drag Timestamp Bubble
                     val safeDuration = duration.coerceAtLeast(1L)
                     val displayPosition = if (isDraggingSlider) dragSliderPos.toLong() else effectivePosition.coerceIn(0L, safeDuration)
                     val progressFraction = (displayPosition.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
@@ -641,19 +666,50 @@ fun ModernCanvasNowPlaying(
                                     )
                                 },
                         ) {
+                            // Zero-layout-jump floating live timestamp bubble while scrubbing
+                            if (isDraggingSlider) {
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.White,
+                                    modifier = Modifier.offset {
+                                        val bubbleHalfPx = 28.dp.roundToPx()
+                                        val maxX = (barWidthPx - bubbleHalfPx * 2).coerceAtLeast(0f)
+                                        val targetX = (progressFraction * barWidthPx - bubbleHalfPx).coerceIn(0f, maxX)
+                                        androidx.compose.ui.unit.IntOffset(targetX.toInt(), (-28).dp.roundToPx())
+                                    },
+                                ) {
+                                    Text(
+                                        text = makeTimeString(displayPosition),
+                                        color = Color.Black,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = geistMonoFontFamily,
+                                            fontFeatureSettings = "tnum",
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.24f)),
+                                    .background(Color.White.copy(alpha = 0.22f)),
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(progressFraction)
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(50))
-                                        .background(Color.White),
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.White,
+                                                    if (isNothing) Color(0xFFD71921) else lerpColor(Color.White, rawAccent, 0.55f),
+                                                ),
+                                            ),
+                                        ),
                                 )
                             }
                             Box(
@@ -700,122 +756,161 @@ fun ModernCanvasNowPlaying(
                         }
                     }
 
-                    // Crisp 5-Control Transport Row: Shuffle | Prev | Play/Pause | Next | Repeat
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // Shuffle with glowing active dot
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = {
+                    // Transport Controls: 1-tap switchable between Modern Circular & Tactile Hardware Deck
+                    val isRepeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                    val onToggleRepeat: () -> Unit = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val nextMode = when (repeatMode) {
+                            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                            else -> Player.REPEAT_MODE_OFF
+                        }
+                        playerConnection.player.repeatMode = nextMode
+                    }
+
+                    AnimatedContent(
+                        targetState = hardwareDeckTransport,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+                        label = "transportStyle",
+                    ) { useHardwareDeck ->
+                        if (useHardwareDeck) {
+                            TactileHardwareDeckTransport(
+                                isPlaying = isPlaying,
+                                isLiked = isLiked,
+                                shuffleModeEnabled = shuffleModeEnabled,
+                                repeatMode = repeatMode,
+                                accentColor = if (isNothing) Color(0xFFD71921) else lerpColor(Color.White, rawAccent, 0.35f),
+                                isNothing = isNothing,
+                                onPrev = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playerConnection.seekToPrevious()
+                                },
+                                onPlayPause = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    playerConnection.player.togglePlayPause()
+                                },
+                                onNext = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playerConnection.seekToNext()
+                                },
+                                onToggleShuffle = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
                                 },
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.shuffle),
-                                    contentDescription = "Shuffle",
-                                    tint = if (shuffleModeEnabled) accentHighlight else Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            if (shuffleModeEnabled) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(accentHighlight),
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                playerConnection.seekToPrevious()
-                            },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.skip_previous),
-                                contentDescription = "Previous",
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-
-                        // Signature Crisp Circular Play/Pause Button
-                        Surface(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                playerConnection.player.togglePlayPause()
-                            },
-                            shape = CircleShape,
-                            color = if (isNothing) Color(0xFFD71921) else Color.White,
-                            modifier = Modifier.size(64.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                    contentDescription = "Play/Pause",
-                                    tint = if (isNothing) Color.White else Color.Black,
-                                    modifier = Modifier.size(32.dp),
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                playerConnection.seekToNext()
-                            },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.skip_next),
-                                contentDescription = "Next",
-                                tint = Color.White,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-
-                        // Repeat (Off -> All -> One) with glowing active dot
-                        val isRepeatActive = repeatMode != Player.REPEAT_MODE_OFF
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val nextMode = when (repeatMode) {
-                                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                                        else -> Player.REPEAT_MODE_OFF
-                                    }
-                                    playerConnection.player.repeatMode = nextMode
+                                onToggleLike = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    playerConnection.toggleLike()
                                 },
+                                onToggleRepeat = onToggleRepeat,
+                            )
+                        } else {
+                            // Crisp 5-Control Modern Circular Transport Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(
-                                    painter = painterResource(
-                                        if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
-                                    ),
-                                    contentDescription = "Repeat",
-                                    tint = if (isRepeatActive) accentHighlight else Color.White.copy(alpha = 0.78f),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            if (isRepeatActive) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(accentHighlight),
-                                )
+                                // Shuffle with glowing active dot
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+                                        },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.shuffle),
+                                            contentDescription = "Shuffle",
+                                            tint = if (shuffleModeEnabled) accentHighlight else Color.White.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    if (shuffleModeEnabled) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(accentHighlight),
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        playerConnection.seekToPrevious()
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.skip_previous),
+                                        contentDescription = "Previous",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(34.dp),
+                                    )
+                                }
+
+                                // Signature Crisp Circular Play/Pause Button
+                                Surface(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        playerConnection.player.togglePlayPause()
+                                    },
+                                    shape = CircleShape,
+                                    color = if (isNothing) Color(0xFFD71921) else Color.White,
+                                    modifier = Modifier.size(64.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                            contentDescription = "Play/Pause",
+                                            tint = if (isNothing) Color.White else Color.Black,
+                                            modifier = Modifier.size(32.dp),
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        playerConnection.seekToNext()
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.skip_next),
+                                        contentDescription = "Next",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(34.dp),
+                                    )
+                                }
+
+                                // Repeat (Off -> All -> One) with glowing active dot
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    IconButton(onClick = onToggleRepeat) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                                            ),
+                                            contentDescription = "Repeat",
+                                            tint = if (isRepeatActive) accentHighlight else Color.White.copy(alpha = 0.78f),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    if (isRepeatActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(4.dp)
+                                                .clip(CircleShape)
+                                                .background(accentHighlight),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Minimal Utility Strip (Audio Studio on left, Sleep Timer + Share + Queue on right)
+                    // Minimal Utility Strip (Audio Studio with live EQ bars on left, Sleep Timer + Share + Queue on right)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -827,17 +922,16 @@ fun ModernCanvasNowPlaying(
                             onClick = onOpenAudioStudio,
                             shape = RoundedCornerShape(50),
                             color = Color.White.copy(alpha = 0.10f),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.graphic_eq),
-                                    contentDescription = "Audio Studio",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
+                                LiveMiniEqBars(
+                                    isPlaying = isPlaying,
+                                    barColor = if (isNothing) Color(0xFFD71921) else Color.White,
                                 )
                                 Text(
                                     text = "Audio Studio",
@@ -1084,6 +1178,256 @@ private fun ModernLyricsPreviewCard(
                                 .clickable { onSeekToLine(entry.time) },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveMiniEqBars(
+    isPlaying: Boolean,
+    barColor: Color,
+) {
+    val heights = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "miniEq")
+        val bar1 by transition.animateFloat(
+            initialValue = 0.30f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 480, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq1",
+        )
+        val bar2 by transition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 390, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq2",
+        )
+        val bar3 by transition.animateFloat(
+            initialValue = 0.40f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 540, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq3",
+        )
+        listOf(bar1, bar2, bar3)
+    } else {
+        listOf(0.35f, 0.55f, 0.35f)
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier.height(14.dp),
+    ) {
+        heights.forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height((14f * frac).dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(barColor),
+            )
+        }
+    }
+}
+
+/**
+ * Teenage Engineering / Nothing-inspired Tactile Hardware Deck transport block:
+ * Top row: [ Prev | Primary Play/Pause | Next ]
+ * Bottom strip: [ SHUFFLE | FAVORITE | REPEAT ]
+ */
+@Composable
+private fun TactileHardwareDeckTransport(
+    isPlaying: Boolean,
+    isLiked: Boolean,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    accentColor: Color,
+    isNothing: Boolean,
+    onPrev: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleLike: () -> Unit,
+    onToggleRepeat: () -> Unit,
+) {
+    val deckSurface = Color(0xFF141418).copy(alpha = 0.88f)
+    val deckBorder = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
+    val activeTint = if (isNothing) Color(0xFFD71921) else accentColor
+    val isRepeatActive = repeatMode != Player.REPEAT_MODE_OFF
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // Primary Deck Row: [ Prev ] [ Play/Pause ] [ Next ]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                onClick = onPrev,
+                shape = RoundedCornerShape(topStart = 14.dp, bottomStart = 6.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                color = deckSurface,
+                border = deckBorder,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_previous),
+                        contentDescription = "Previous",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onPlayPause,
+                shape = RoundedCornerShape(8.dp),
+                color = accentColor,
+                modifier = Modifier
+                    .weight(1.35f)
+                    .fillMaxSize(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                        contentDescription = "Play/Pause",
+                        tint = if (accentColor.luminance() > 0.45f) Color.Black else Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onNext,
+                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 14.dp, bottomEnd = 6.dp),
+                color = deckSurface,
+                border = deckBorder,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_next),
+                        contentDescription = "Next",
+                        tint = Color.White,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
+
+        // Secondary Hardware Strip: [ SHUFFLE ] [ FAVORITE ] [ REPEAT ]
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                onClick = onToggleShuffle,
+                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 14.dp, topEnd = 6.dp, bottomEnd = 6.dp),
+                color = if (shuffleModeEnabled) activeTint.copy(alpha = 0.22f) else deckSurface,
+                border = if (shuffleModeEnabled) BorderStroke(0.75.dp, activeTint.copy(alpha = 0.6f)) else deckBorder,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.shuffle),
+                        contentDescription = "Shuffle",
+                        tint = if (shuffleModeEnabled) activeTint else Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "SHUFFLE",
+                        color = if (shuffleModeEnabled) Color.White else Color.White.copy(alpha = 0.72f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onToggleLike,
+                shape = RoundedCornerShape(6.dp),
+                color = if (isLiked) Color(0xFFD71921).copy(alpha = 0.22f) else deckSurface,
+                border = if (isLiked) BorderStroke(0.75.dp, Color(0xFFD71921).copy(alpha = 0.6f)) else deckBorder,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border),
+                        contentDescription = "Favorite",
+                        tint = if (isLiked) Color(0xFFFF3B4E) else Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "FAVORITE",
+                        color = if (isLiked) Color.White else Color.White.copy(alpha = 0.72f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onToggleRepeat,
+                shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 6.dp, bottomEnd = 14.dp),
+                color = if (isRepeatActive) activeTint.copy(alpha = 0.22f) else deckSurface,
+                border = if (isRepeatActive) BorderStroke(0.75.dp, activeTint.copy(alpha = 0.6f)) else deckBorder,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                        ),
+                        contentDescription = "Repeat",
+                        tint = if (isRepeatActive) activeTint else Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (repeatMode == Player.REPEAT_MODE_ONE) "REP 1" else "REPEAT",
+                        color = if (isRepeatActive) Color.White else Color.White.copy(alpha = 0.72f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
                 }
             }
         }

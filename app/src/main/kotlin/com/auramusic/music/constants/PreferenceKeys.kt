@@ -22,6 +22,7 @@ val PureBlackKey = booleanPreferencesKey("pureBlack")
 val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
 val NothingThemeKey = booleanPreferencesKey("nothingTheme")
 val ThemePresetKey = stringPreferencesKey("themePreset")
+val HardwareDeckTransportKey = booleanPreferencesKey("hardwareDeckTransport")
 val NothingDotMatrixFontKey = booleanPreferencesKey("nothingDotMatrixFont")
 val AppFontKey = stringPreferencesKey("appFont")
 
