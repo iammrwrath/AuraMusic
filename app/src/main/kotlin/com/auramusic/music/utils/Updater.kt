@@ -279,13 +279,12 @@ object Updater {
                     releaseInfo = fetchLatestReleaseFromWebRedirect()
                 }
 
-                if (releaseInfo != null) {
-                    cachedReleaseInfo = releaseInfo
-                    lastCheckTime = System.currentTimeMillis()
+                val resolved =
                     releaseInfo
-                } else {
-                    throw Exception("Could not retrieve latest release information. Please check your internet connection.")
-                }
+                        ?: throw Exception("Could not retrieve latest release information. Please check your internet connection.")
+                cachedReleaseInfo = resolved
+                lastCheckTime = System.currentTimeMillis()
+                resolved
             }
         }
 

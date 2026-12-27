@@ -159,8 +159,9 @@ object PlaylistImporter {
                     }
                 }
 
-                if (foundId != null && !matchedSongIds.contains(foundId)) {
-                    matchedSongIds.add(foundId)
+                val resolvedId = foundId
+                if (resolvedId != null && !matchedSongIds.contains(resolvedId)) {
+                    matchedSongIds.add(resolvedId)
                 }
             }
 
