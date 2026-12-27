@@ -771,11 +771,27 @@ class MusicService :
                     actionFactory: MediaNotification.ActionFactory,
                     onNotificationChangedCallback: MediaNotification.Provider.Callback,
                 ): MediaNotification {
+                    val mainHandler = Handler(Looper.getMainLooper())
                     val trackingCallback =
                         MediaNotification.Provider.Callback { notification ->
                             if (taskCleared) return@Callback
                             latestMediaNotification = notification.notification
-                            onNotificationChangedCallback.onNotificationChanged(notification)
+                            // Media3 1.10.0 does not catch ForegroundServiceStartNotAllowedException in
+                            // async artwork-load notification callbacks (androidx/media#3270). Running on
+                            // the main looper ensures MediaNotificationManager.updateNotificationInternal
+                            // executes synchronously inside our guard.
+                            val notifyMedia3 = {
+                                if (!taskCleared) {
+                                    runGuardedAgainstForegroundStartDenial {
+                                        onNotificationChangedCallback.onNotificationChanged(notification)
+                                    }
+                                }
+                            }
+                            if (Looper.myLooper() == Looper.getMainLooper()) {
+                                notifyMedia3()
+                            } else {
+                                mainHandler.post(notifyMedia3)
+                            }
                         }
 
                     return defaultMediaNotificationProvider
@@ -4802,16 +4818,8 @@ class MusicService :
         startInForegroundRequired: Boolean,
     ) {
         if (taskCleared) return
-        try {
+        runGuardedAgainstForegroundStartDenial {
             super.onUpdateNotification(session, startInForegroundRequired)
-        } catch (e: ForegroundServiceStartNotAllowedException) {
-            handleForegroundServiceStartNotAllowed(e)
-        } catch (e: IllegalStateException) {
-            if (isForegroundServiceStartNotAllowedException(e)) {
-                handleForegroundServiceStartNotAllowed(e)
-            } else {
-                throw e
-            }
         }
     }
 
@@ -5097,9 +5105,34 @@ class MusicService :
         }
     }
 
-    private fun isForegroundServiceStartNotAllowedException(error: IllegalStateException): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            error.javaClass.name == ForegroundServiceStartNotAllowedException::class.java.name
+    private fun runGuardedAgainstForegroundStartDenial(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: ForegroundServiceStartNotAllowedException) {
+            handleForegroundServiceStartNotAllowed(e)
+        } catch (e: RuntimeException) {
+            if (isForegroundServiceStartNotAllowedException(e)) {
+                handleForegroundServiceStartNotAllowed(e)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun isForegroundServiceStartNotAllowedException(error: Throwable): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        var current: Throwable? = error
+        while (current != null) {
+            if (
+                current is ForegroundServiceStartNotAllowedException ||
+                current.javaClass.name == ForegroundServiceStartNotAllowedException::class.java.name
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
 
     /**
      * Updates all app widgets with current playback state
