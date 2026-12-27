@@ -610,6 +610,15 @@ Format your response strictly as:
         response_text = call_gemini_api(api_key, prompt, primary_model=model_name)
     except Exception as e:
         print(f"[!] Gemini API query failed: {e}", file=sys.stderr, flush=True)
+        if isinstance(e, urllib.error.HTTPError) and e.code == 402:
+            write_summary(
+                f"### AI Issue Solver — Gemini Billing Required (Issue #{issue_number})\n\n"
+                f"The Gemini API rejected this run because the configured project's prepaid "
+                f"credits are depleted (HTTP 402).\n\n"
+                f"Add billing/credits at "
+                f"[Google AI Studio](https://aistudio.google.com/billing), then rerun this workflow."
+            )
+            sys.exit(0)
         write_summary(
             f"### AI Issue Solver — API Error (Issue #{issue_number})\n\n"
             f"Automated diagnosis failed while contacting Gemini:\n\n"
