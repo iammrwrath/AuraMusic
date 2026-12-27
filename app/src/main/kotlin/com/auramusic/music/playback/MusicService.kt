@@ -816,6 +816,7 @@ class MusicService :
             },
         )
         player = createExoPlayer(prefs = startupPrefs!!)
+        _playerFlow.value = player
         player.addListener(this@MusicService)
         sleepTimer =
             SleepTimer(scope, player) { multiplier ->
@@ -1638,7 +1639,6 @@ class MusicService :
         player.addAnalyticsListener(historyReporter.listener)
 
         // Cleanup handled manually in onDestroy/release
-        _playerFlow.value = player
         return player
     }
 
@@ -2049,6 +2049,19 @@ class MusicService :
                 playQueue(queue, playWhenReady)
             }
             return
+        }
+
+        if (isCrossfading || fadingPlayer != null || secondaryPlayer != null || crossfadeJob != null) {
+            crossfadeMessage?.cancel()
+            crossfadeMessage = null
+            crossfadeJob?.cancel()
+            crossfadeJob = null
+            secondaryPlayer?.let { pending ->
+                pending.removeListener(secondaryPlayerListener)
+                releaseExoPlayer(pending)
+            }
+            secondaryPlayer = null
+            cleanupCrossfade(notifySleepTimer = false)
         }
 
         currentQueue = queue
@@ -2747,10 +2760,6 @@ class MusicService :
     private fun closeAudioEffectSession(sessionIdOverride: Int? = null, clearNormalizationCache: Boolean = true) {
         val sessionIdToClose = sessionIdOverride ?: openedAudioEffectSessionId
 
-        loudnessSetupGeneration++
-        loudnessSetupJob?.cancel()
-        loudnessSetupJob = null
-
         // Guard: only release/reset state if closing the currently active session
         val isClosingCurrentSession =
             isAudioEffectSessionOpened &&
@@ -2758,7 +2767,11 @@ class MusicService :
                     sessionIdToClose == openedAudioEffectSessionId
 
         if (isClosingCurrentSession) {
-
+            if (clearNormalizationCache) {
+                loudnessSetupGeneration++
+                loudnessSetupJob?.cancel()
+                loudnessSetupJob = null
+            }
             isAudioEffectSessionOpened = false
             openedAudioEffectSessionId = C.AUDIO_SESSION_ID_UNSET
         }
@@ -5583,7 +5596,10 @@ class MusicService :
             }
     }
 
-    private fun cleanupCrossfade(fadingPlayerSessionId: Int = C.AUDIO_SESSION_ID_UNSET) {
+    private fun cleanupCrossfade(
+        fadingPlayerSessionId: Int = C.AUDIO_SESSION_ID_UNSET,
+        notifySleepTimer: Boolean = true,
+    ) {
         playerNeuralMixProcessors[player]?.resetToBypass()
         fadingPlayer?.let { previousPlayer ->
             playerNeuralMixProcessors[previousPlayer]?.resetToBypass()
@@ -5595,7 +5611,9 @@ class MusicService :
         crossfadeJob = null
         isCrossfading = false
         applyEffectiveVolume()
-        sleepTimer?.notifySongTransition()
+        if (notifySleepTimer) {
+            sleepTimer?.notifySongTransition()
+        }
 
         applyCachedAudioNormalizationNow()
 

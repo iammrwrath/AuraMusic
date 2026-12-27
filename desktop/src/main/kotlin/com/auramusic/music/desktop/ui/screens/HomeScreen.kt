@@ -88,9 +88,15 @@ fun HomeScreen(
     fun loadHome() {
         coroutineScope.launch {
             isLoading = true
-            val results = YouTubeDesktopClient.getHomeFeed()
-            tracks = if (results.isNotEmpty()) results else YouTubeDesktopClient.search("Top Hits 2026")
-            isLoading = false
+            try {
+                val results = YouTubeDesktopClient.getHomeFeed()
+                val raw = if (results.isNotEmpty()) results else YouTubeDesktopClient.search("Top Hits 2026")
+                tracks = raw.distinctBy { it.id }
+            } catch (_: Exception) {
+                tracks = emptyList()
+            } finally {
+                isLoading = false
+            }
         }
     }
 

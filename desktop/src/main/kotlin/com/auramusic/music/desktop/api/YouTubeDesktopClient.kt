@@ -52,6 +52,18 @@ object YouTubeDesktopClient {
         }
     }
 
+    // Separate client without WEB_REMIX default headers so mobile/embedded /player requests do not mismatch
+    private val playerHttpClient = HttpClient(OkHttp) {
+        install(ContentNegotiation) {
+            json(json)
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15000
+            connectTimeoutMillis = 10000
+            socketTimeoutMillis = 15000
+        }
+    }
+
     private fun clientContext(clientName: String = "WEB_REMIX", clientVersion: String = "1.20240901.01.00"): String {
         return """
             {
@@ -353,7 +365,7 @@ object YouTubeDesktopClient {
                     }
                 """.trimIndent()
 
-                val response = httpClient.post("https://www.youtube.com/youtubei/v1/player") {
+                val response = playerHttpClient.post("https://www.youtube.com/youtubei/v1/player") {
                     contentType(ContentType.Application.Json)
                     setBody(bodyPayload)
                 }

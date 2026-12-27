@@ -150,7 +150,8 @@ private fun FallbackFluidGradientCanvas(
 
         val w = size.width
         val h = size.height
-        val radius = maxOf(w, h) * 0.85f
+        if (w <= 0f || h <= 0f) return@Canvas
+        val radius = (maxOf(w, h) * 0.85f).coerceAtLeast(1f)
 
         val p1 = Offset(
             x = w * (0.28f + 0.16f * sin(phase)),

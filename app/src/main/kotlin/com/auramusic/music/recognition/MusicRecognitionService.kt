@@ -163,6 +163,9 @@ object MusicRecognitionService {
             AUDIO_FORMAT
         )
         Timber.tag(TAG).d("Recording audio: sampleRate=%d, bufferSize=%d, durationMs=%d", RECORDING_SAMPLE_RATE, bufferSize, RECORDING_DURATION_MS)
+        if (bufferSize <= 0) {
+            throw IllegalStateException("Invalid AudioRecord min buffer size: $bufferSize")
+        }
 
         val audioRecord = AudioRecord(
             MediaRecorder.AudioSource.MIC,
@@ -171,11 +174,15 @@ object MusicRecognitionService {
             AUDIO_FORMAT,
             bufferSize
         )
-        
+        if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
+            audioRecord.release()
+            throw IllegalStateException("AudioRecord failed to initialize (state=${audioRecord.state})")
+        }
+
         val outputStream = ByteArrayOutputStream()
         val buffer = ByteArray(bufferSize)
         val startTime = System.currentTimeMillis()
-        
+
         try {
             audioRecord.startRecording()
             Timber.tag(TAG).d("AudioRecord started, recording for %dms", RECORDING_DURATION_MS)
@@ -187,7 +194,9 @@ object MusicRecognitionService {
                 }
             }
         } finally {
-            audioRecord.stop()
+            if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                runCatching { audioRecord.stop() }
+            }
             audioRecord.release()
         }
 

@@ -386,30 +386,29 @@ interface DatabaseDao {
     @Query(
         """
         SELECT song.*
-        FROM (SELECT *, COUNT(1) AS referredCount
-              FROM related_song_map
-              GROUP BY relatedSongId) map
+        FROM related_song_map map
                  JOIN song ON song.id = map.relatedSongId
-        WHERE songId IN (SELECT songId
-                         FROM (SELECT songId
-                               FROM event
-                               ORDER BY ROWID DESC
-                               LIMIT 5)
-                         UNION
-                         SELECT songId
-                         FROM (SELECT songId
-                               FROM event
-                               WHERE timestamp > :now - 86400000 * 7
-                               GROUP BY songId
-                               ORDER BY SUM(playTime) DESC
-                               LIMIT 5)
-                         UNION
-                         SELECT id
-                         FROM (SELECT id
-                               FROM song
-                               ORDER BY totalPlayTime DESC
-                               LIMIT 10))
-        ORDER BY referredCount DESC
+        WHERE map.songId IN (SELECT songId
+                             FROM (SELECT songId
+                                   FROM event
+                                   ORDER BY ROWID DESC
+                                   LIMIT 5)
+                             UNION
+                             SELECT songId
+                             FROM (SELECT songId
+                                   FROM event
+                                   WHERE timestamp > :now - 86400000 * 7
+                                   GROUP BY songId
+                                   ORDER BY SUM(playTime) DESC
+                                   LIMIT 5)
+                             UNION
+                             SELECT id
+                             FROM (SELECT id
+                                   FROM song
+                                   ORDER BY totalPlayTime DESC
+                                   LIMIT 10))
+        GROUP BY map.relatedSongId
+        ORDER BY COUNT(1) DESC
         LIMIT 100
     """,
     )
@@ -809,8 +808,7 @@ interface DatabaseDao {
                                     ON song_artist_map.songId = e.songId
                       GROUP BY artistId
                       ORDER BY totalPlayTime DESC) AS artistTotalPlayTime
-                     ON artist.id = artistId
-                     OR artist.bookmarkedAt IS NOT NULL
+                     ON artist.id = artistTotalPlayTime.artistId
                      ORDER BY
                       CASE
                         WHEN artistTotalPlayTime.artistId IS NULL THEN 1
@@ -1046,22 +1044,22 @@ interface DatabaseDao {
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
-    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL ORDER BY title")
+    @Query("SELECT * FROM album WHERE isUploaded = 1 ORDER BY title")
     fun albumsUploadedByNameAsc(): Flow<List<Album>>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
-    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL ORDER BY year")
+    @Query("SELECT * FROM album WHERE isUploaded = 1 ORDER BY year")
     fun albumsUploadedByYearAsc(): Flow<List<Album>>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
-    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL ORDER BY songCount")
+    @Query("SELECT * FROM album WHERE isUploaded = 1 ORDER BY songCount")
     fun albumsUploadedBySongCountAsc(): Flow<List<Album>>
 
     @Transaction
     @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
-    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL ORDER BY duration")
+    @Query("SELECT * FROM album WHERE isUploaded = 1 ORDER BY duration")
     fun albumsUploadedByLengthAsc(): Flow<List<Album>>
 
     @Transaction
@@ -1072,7 +1070,7 @@ interface DatabaseDao {
         FROM album
                  JOIN song
                       ON song.albumId = album.id
-        WHERE bookmarkedAt IS NOT NULL
+        WHERE album.isUploaded = 1
         GROUP BY album.id
         ORDER BY SUM(song.totalPlayTime)
     """
@@ -1801,21 +1799,19 @@ interface DatabaseDao {
 
     @Transaction
     @Query(
-        "SELECT song.* FROM (SELECT * from related_song_map GROUP BY relatedSongId) map JOIN song ON song.id = map.relatedSongId where songId = :songId",
+        "SELECT DISTINCT song.* FROM related_song_map map JOIN song ON song.id = map.relatedSongId WHERE map.songId = :songId",
     )
     fun getRelatedSongs(songId: String): Flow<List<Song>>
 
     @Transaction
     @Query(
         """
-        SELECT song.*
-        FROM (SELECT *
-              FROM related_song_map
-              GROUP BY relatedSongId) map
+        SELECT DISTINCT song.*
+        FROM related_song_map map
                  JOIN
              song
              ON song.id = map.relatedSongId
-        WHERE songId = :songId
+        WHERE map.songId = :songId
         """
     )
     fun relatedSongs(songId: String): List<Song>
@@ -2091,9 +2087,6 @@ interface DatabaseDao {
                 explicit = albumPage.album.explicit || albumPage.songs.any { it.explicit },
             ),
         )
-        if (artists?.size != albumPage.album.artists?.size) {
-            artists?.forEach(::delete)
-        }
         albumPage.songs
             .map(SongItem::toMediaMetadata)
             .onEach(::insert)

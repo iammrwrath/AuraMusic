@@ -205,13 +205,13 @@ private fun FallbackMotionCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val width = size.width
             val height = size.height
-            val minDim = minOf(width, height)
+            drawRect(brush = Brush.verticalGradient(colors = bgColors))
+            if (width <= 0f || height <= 0f) return@Canvas
+            val minDim = minOf(width, height).coerceAtLeast(1f)
 
             val angle1 = (elapsedSeconds * (2f * PI.toFloat() / 16f))
             val angle2 = -(elapsedSeconds * (2f * PI.toFloat() / 21.6f))
             val breathingScale = 1.0f + 0.15f * sin(elapsedSeconds * (PI.toFloat() / 2f))
-
-            drawRect(brush = Brush.verticalGradient(colors = bgColors))
 
             val center1 = Offset(
                 x = width * 0.35f + cos(angle1) * (width * 0.25f),

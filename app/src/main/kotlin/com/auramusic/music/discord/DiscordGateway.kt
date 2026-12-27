@@ -407,12 +407,12 @@ class DiscordGateway(
         Timber.tag(TAG).i("startHeartbeat: interval=%dms, jittered=%dms", intervalMs, jittered)
         lastAckAtMs.set(System.currentTimeMillis())
         heartbeatJob = externalScope.launch {
-            var lastSentAt = System.currentTimeMillis()
+            var lastSentAt = 0L
             while (isActive && isOpen) {
                 delay(jittered)
                 if (!isActive || !isOpen) break
                 val lastAck = lastAckAtMs.get()
-                if (lastAck < lastSentAt) {
+                if (lastSentAt > 0L && lastAck < lastSentAt) {
                     Timber.tag(TAG).w("heartbeat: no ACK in %d ms, closing with 4000", jittered)
                     webSocket?.close(4000, "heartbeat timeout")
                     break

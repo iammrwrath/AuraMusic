@@ -1494,18 +1494,22 @@ class ListenTogetherClient
                                 _bufferingUsers.value = emptyList()
 
                                 // Session expired on server, try to rejoin the room
-                                if (storedRoomCode != null && storedUsername != null && !wasHost) {
+                                val rejoinRoomCode = storedRoomCode
+                                val rejoinUsername = storedUsername
+                                if (rejoinRoomCode != null && rejoinUsername != null && !wasHost) {
                                     log(
                                         LogLevel.WARNING,
                                         "Session expired on server",
-                                        "Attempting automatic rejoin to room: $storedRoomCode",
+                                        "Attempting automatic rejoin to room: $rejoinRoomCode",
                                     )
                                     // Try rejoining as a guest
                                     scope.launch {
                                         delay(500) // Small delay before rejoin attempt
-                                        joinRoom(storedRoomCode!!, storedUsername!!)
+                                        if (storedRoomCode == rejoinRoomCode && storedUsername == rejoinUsername) {
+                                            joinRoom(rejoinRoomCode, rejoinUsername)
+                                        }
                                     }
-                                } else if (storedRoomCode != null && storedUsername != null) {
+                                } else if (rejoinRoomCode != null && rejoinUsername != null) {
                                     // Host session expired - would need to create new room
                                     log(
                                         LogLevel.WARNING,

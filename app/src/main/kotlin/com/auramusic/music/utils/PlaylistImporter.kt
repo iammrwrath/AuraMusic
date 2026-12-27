@@ -116,7 +116,15 @@ object PlaylistImporter {
                     if (localSong != null) {
                         foundId = localSong.id
                     } else {
-                        foundId = potentialVideoId
+                        runCatching {
+                            val fetchedSong = YouTube.queue(listOf(potentialVideoId)).getOrNull()?.firstOrNull()
+                            if (fetchedSong != null) {
+                                database.query {
+                                    insert(fetchedSong.toMediaMetadata())
+                                }
+                                foundId = fetchedSong.id
+                            }
+                        }
                     }
                 }
 

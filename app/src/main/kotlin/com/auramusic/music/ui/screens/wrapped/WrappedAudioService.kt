@@ -57,9 +57,9 @@ class WrappedAudioService(
     }
 
     suspend fun prepareTrack(songId: String?) {
-        initPlayer()
         val songUri = getSongUri(songId)
         withContext(Dispatchers.Main) {
+            initPlayer()
             val mediaItem = MediaItem.Builder()
                 .setUri(songUri)
                 .setMediaId(songId ?: "fallback")

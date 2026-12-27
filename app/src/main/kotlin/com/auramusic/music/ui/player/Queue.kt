@@ -653,6 +653,8 @@ fun Queue(
                         currentDragInfo.first to to.index
                     }
 
+                if (mutableQueueWindows.isEmpty()) return@rememberReorderableLazyListState
+
                 val safeFrom = (from.index - headerItems).coerceIn(0, mutableQueueWindows.lastIndex)
                 val safeTo = (to.index - headerItems).coerceIn(0, mutableQueueWindows.lastIndex)
 
@@ -662,6 +664,10 @@ fun Queue(
         LaunchedEffect(reorderableState.isAnyItemDragging) {
             if (!reorderableState.isAnyItemDragging) {
                 dragInfo?.let { (from, to) ->
+                    if (queueWindows.isEmpty()) {
+                        dragInfo = null
+                        return@let
+                    }
                     val safeFrom = (from - headerItems).coerceIn(0, queueWindows.lastIndex)
                     val safeTo = (to - headerItems).coerceIn(0, queueWindows.lastIndex)
 
