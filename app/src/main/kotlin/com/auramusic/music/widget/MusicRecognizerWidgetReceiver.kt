@@ -98,11 +98,17 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
 
         // If active → stop
         if (currentState == STATE_LISTENING || currentState == STATE_PROCESSING) {
-            context.startService(
-                Intent(context, RecognitionForegroundService::class.java).apply {
-                    action = RecognitionForegroundService.ACTION_STOP_WIDGET_RECOGNITION
-                }
-            )
+            val stopIntent = Intent(context, RecognitionForegroundService::class.java).apply {
+                action = RecognitionForegroundService.ACTION_STOP_WIDGET_RECOGNITION
+            }
+            try {
+                context.startService(stopIntent)
+            } catch (_: Exception) {
+                // Service may have been killed in background; stop it and reset stuck widget state
+                runCatching { context.stopService(stopIntent) }
+                prefs.edit().putInt(PREF_STATE, STATE_IDLE).apply()
+                updateAllWidgets(context, AppWidgetManager.getInstance(context))
+            }
             return
         }
 
@@ -122,14 +128,25 @@ class MusicRecognizerWidgetReceiver : AppWidgetProvider() {
             return
         }
 
-        // Start recognition foreground service
+        // Start recognition foreground service, falling back to MainActivity if Android 14+ restricts mic FGS
         val serviceIntent = Intent(context, RecognitionForegroundService::class.java).apply {
             action = RecognitionForegroundService.ACTION_START_WIDGET_RECOGNITION
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(serviceIntent)
-        } else {
-            context.startService(serviceIntent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+        } catch (_: Exception) {
+            runCatching {
+                context.startActivity(
+                    Intent(context, MainActivity::class.java).apply {
+                        action = MainActivity.ACTION_RECOGNITION
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    }
+                )
+            }
         }
     }
 

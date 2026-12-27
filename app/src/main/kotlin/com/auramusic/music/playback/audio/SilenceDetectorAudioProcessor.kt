@@ -43,6 +43,7 @@ class SilenceDetectorAudioProcessor(
     private var inSilence: Boolean = false
 
     private var notifiedThisSilence = false
+    private var isActive = false
 
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         sampleRate = inputAudioFormat.sampleRate
@@ -50,13 +51,15 @@ class SilenceDetectorAudioProcessor(
         encoding = inputAudioFormat.encoding
 
         if (encoding != C.ENCODING_PCM_16BIT) {
-            throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+            isActive = false
+            return AudioProcessor.AudioFormat.NOT_SET
         }
 
+        isActive = true
         return inputAudioFormat
     }
 
-    override fun isActive(): Boolean = true
+    override fun isActive(): Boolean = isActive
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) {
@@ -147,6 +150,7 @@ class SilenceDetectorAudioProcessor(
         sampleRate = 0
         channelCount = 0
         encoding = C.ENCODING_INVALID
+        isActive = false
     }
 
     private fun replaceOutputBuffer(size: Int): ByteBuffer {

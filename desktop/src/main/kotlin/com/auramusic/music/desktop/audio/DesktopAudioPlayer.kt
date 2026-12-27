@@ -201,6 +201,7 @@ object DesktopAudioPlayer {
                     setOnPlaying {
                         _lastError.value = null
                         _playbackState.value = DesktopPlaybackState.PLAYING
+                        startProgressTracker()
                     }
 
                     setOnPaused {
@@ -271,6 +272,7 @@ object DesktopAudioPlayer {
         runOnFx {
             mediaPlayer?.play()
             _playbackState.value = DesktopPlaybackState.PLAYING
+            startProgressTracker()
         }
     }
 

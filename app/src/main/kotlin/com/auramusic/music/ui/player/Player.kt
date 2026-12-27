@@ -484,8 +484,10 @@ fun BottomSheetPlayer(
     }
     val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
 
-    if (!canSkipNext && automix.isNotEmpty()) {
-        playerConnection.service.addToQueueAutomix(automix[0], 0)
+    LaunchedEffect(canSkipNext, automix) {
+        if (!canSkipNext && automix.isNotEmpty()) {
+            playerConnection.service.addToQueueAutomix(automix[0], 0)
+        }
     }
 
     val defaultGradientColors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
@@ -527,8 +529,13 @@ fun BottomSheetPlayer(
                                     palette = palette,
                                     fallbackColor = fallbackColor,
                                 )
-                            gradientColorsCache[currentMetadata.id] = extractedColors
-                            withContext(Dispatchers.Main) { gradientColors = extractedColors }
+                            withContext(Dispatchers.Main) {
+                                if (gradientColorsCache.size > 100) {
+                                    gradientColorsCache.clear()
+                                }
+                                gradientColorsCache[currentMetadata.id] = extractedColors
+                                gradientColors = extractedColors
+                            }
                         }
                     }
                 }
@@ -2274,7 +2281,7 @@ fun BottomSheetPlayer(
                         gradientColors = gradientColors,
                         effectivePosition = effectivePosition,
                         duration = duration,
-                        isPlaying = isPlaying,
+                        isPlaying = effectiveIsPlaying,
                         isVideoMode = isVideoMode,
                         isVideoAvailable = isVideoAvailable,
                         videoPlayerManager = videoPlayerManager,

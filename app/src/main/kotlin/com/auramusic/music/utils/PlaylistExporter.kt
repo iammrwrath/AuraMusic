@@ -156,10 +156,18 @@ private fun createExportFile(
         exportDir.mkdirs()
     }
 
-    // Create file with unique name (add timestamp if file exists)
-    val baseFilename = filename.substringBeforeLast('.')
-    val extension = filename.substringAfterLast('.', "")
-    var exportFile = File(exportDir, filename)
+    // Sanitize filename to prevent path traversal and invalid filesystem characters
+    val rawBase = filename.substringBeforeLast('.')
+    val rawExt = filename.substringAfterLast('.', "")
+    val baseFilename = rawBase
+        .replace(Regex("[\\\\/:*?\"<>|\\u0000]"), "_")
+        .replace("..", "_")
+        .trim('.', ' ')
+        .ifBlank { "playlist" }
+    val extension = rawExt.replace(Regex("[^A-Za-z0-9]"), "")
+    val safeFilename = if (extension.isNotEmpty()) "$baseFilename.$extension" else baseFilename
+
+    var exportFile = File(exportDir, safeFilename)
     var counter = 1
 
     while (exportFile.exists()) {
@@ -171,6 +179,11 @@ private fun createExportFile(
             }
         exportFile = File(exportDir, newFilename)
         counter++
+    }
+
+    val canonicalDir = exportDir.canonicalPath
+    if (!exportFile.canonicalPath.startsWith(canonicalDir + File.separator)) {
+        throw IOException("Invalid export file path: $safeFilename")
     }
 
     exportFile.createNewFile()

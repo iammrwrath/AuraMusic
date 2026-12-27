@@ -628,6 +628,7 @@ fun ModernCanvasNowPlaying(
                         label = "thumbSize",
                     )
 
+                    val currentOnSeek by androidx.compose.runtime.rememberUpdatedState(onSeek)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Box(
                             contentAlignment = Alignment.CenterStart,
@@ -640,7 +641,7 @@ fun ModernCanvasNowPlaying(
                                         val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
                                         val target = (frac * safeDuration).toLong()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSeek(target)
+                                        currentOnSeek(target)
                                     }
                                 }
                                 .pointerInput(safeDuration) {
@@ -658,7 +659,7 @@ fun ModernCanvasNowPlaying(
                                         onDragEnd = {
                                             isDraggingSlider = false
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onSeek(dragSliderPos.toLong())
+                                            currentOnSeek(dragSliderPos.toLong())
                                         },
                                         onDragCancel = {
                                             isDraggingSlider = false

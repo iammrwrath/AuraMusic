@@ -172,12 +172,12 @@ object Updater {
                 .head()
                 .build()
 
-            val headResponse = noRedirectClient.newCall(headRequest).execute()
             var tag: String? = null
-
-            val location = headResponse.header("Location")
-            if (!location.isNullOrEmpty() && location.contains("/tag/")) {
-                tag = location.substringAfterLast("/tag/").substringAfterLast("/").trim()
+            noRedirectClient.newCall(headRequest).execute().use { headResponse ->
+                val location = headResponse.header("Location")
+                if (!location.isNullOrEmpty() && location.contains("/tag/")) {
+                    tag = location.substringAfterLast("/tag/").substringAfterLast("/").trim()
+                }
             }
 
             if (tag.isNullOrEmpty() || tag.contains("latest")) {
@@ -185,10 +185,11 @@ object Updater {
                     .url("https://github.com/iammrwrath/AuraMusic/releases/latest")
                     .header("User-Agent", "Mozilla/5.0 (Android; Mobile)")
                     .build()
-                val getResponse = httpClient.newCall(getRequest).execute()
-                val finalUrl = getResponse.request.url.toString()
-                if (finalUrl.contains("/tag/")) {
-                    tag = finalUrl.substringAfterLast("/tag/").substringAfterLast("/").trim()
+                httpClient.newCall(getRequest).execute().use { getResponse ->
+                    val finalUrl = getResponse.request.url.toString()
+                    if (finalUrl.contains("/tag/")) {
+                        tag = finalUrl.substringAfterLast("/tag/").substringAfterLast("/").trim()
+                    }
                 }
             }
 
@@ -249,24 +250,25 @@ object Updater {
                 // 1. Try GitHub REST API with User-Agent & Accept headers
                 try {
                     val request = newApiRequestBuilder("$GITHUB_API_BASE/releases/latest").build()
-                    val response = httpClient.newCall(request).execute()
-                    val bodyString = response.body?.string()
+                    httpClient.newCall(request).execute().use { response ->
+                        val bodyString = response.body?.string()
 
-                    if (response.isSuccessful && !bodyString.isNullOrEmpty()) {
-                        val json = JSONObject(bodyString)
-                        if (json.has("tag_name")) {
-                            releaseInfo = ReleaseInfo(
-                                tagName = json.getString("tag_name"),
-                                versionName = json.optString("name", json.getString("tag_name")),
-                                description = json.optString("body", ""),
-                                releaseDate = json.optString("published_at", ""),
-                                assets = parseAssets(json.optJSONArray("assets") ?: JSONArray())
-                            )
+                        if (response.isSuccessful && !bodyString.isNullOrEmpty()) {
+                            val json = JSONObject(bodyString)
+                            if (json.has("tag_name")) {
+                                releaseInfo = ReleaseInfo(
+                                    tagName = json.getString("tag_name"),
+                                    versionName = json.optString("name", json.getString("tag_name")),
+                                    description = json.optString("body", ""),
+                                    releaseDate = json.optString("published_at", ""),
+                                    assets = parseAssets(json.optJSONArray("assets") ?: JSONArray())
+                                )
+                            } else {
+                                Timber.w("GitHub API response lacked tag_name: %s", bodyString)
+                            }
                         } else {
-                            Timber.w("GitHub API response lacked tag_name: %s", bodyString)
+                            Timber.w("GitHub API returned code %d: %s", response.code, bodyString)
                         }
-                    } else {
-                        Timber.w("GitHub API returned code %d: %s", response.code, bodyString)
                     }
                 } catch (e: Exception) {
                     Timber.w(e, "GitHub API release check failed, attempting fallback")
@@ -277,13 +279,12 @@ object Updater {
                     releaseInfo = fetchLatestReleaseFromWebRedirect()
                 }
 
-                if (releaseInfo != null) {
-                    cachedReleaseInfo = releaseInfo
-                    lastCheckTime = System.currentTimeMillis()
+                val resolved =
                     releaseInfo
-                } else {
-                    throw Exception("Could not retrieve latest release information. Please check your internet connection.")
-                }
+                        ?: throw Exception("Could not retrieve latest release information. Please check your internet connection.")
+                cachedReleaseInfo = resolved
+                lastCheckTime = System.currentTimeMillis()
+                resolved
             }
         }
 
@@ -303,10 +304,12 @@ object Updater {
 
                 while (hasMore && page <= 5) {
                     val request = newApiRequestBuilder("$GITHUB_API_BASE/releases?page=$page&per_page=30").build()
-                    val response = httpClient.newCall(request).execute()
-                    val bodyString = response.body?.string()
+                    val (pageSuccess, bodyString) =
+                        httpClient.newCall(request).execute().use { response ->
+                            response.isSuccessful to response.body?.string()
+                        }
 
-                    if (!response.isSuccessful || bodyString.isNullOrEmpty() || !bodyString.trimStart().startsWith("[")) {
+                    if (!pageSuccess || bodyString.isNullOrEmpty() || !bodyString.trimStart().startsWith("[")) {
                         break
                     }
 
@@ -434,7 +437,7 @@ object Updater {
         onProgress: (Float) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val okHttpClient = OkHttpClient.Builder()
+            val okHttpClient = httpClient.newBuilder()
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .connectTimeout(java.time.Duration.ofSeconds(30))
@@ -446,33 +449,34 @@ object Updater {
                 .header("User-Agent", "AuraMusic-Updater")
                 .build()
 
-            val response = okHttpClient.newCall(request).execute()
-            if (!response.isSuccessful) {
-                throw Exception("HTTP ${response.code}: ${response.message}")
-            }
-
-            val body = response.body ?: throw Exception("Empty response body from update server")
-            val totalBytes = body.contentLength()
-
             val updateDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val apkFile = File(updateDir, "AuraMusic-update.apk")
             if (apkFile.exists()) {
                 apkFile.delete()
             }
 
-            var bytesRead = 0L
-            body.byteStream().use { input ->
-                apkFile.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var read: Int
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        bytesRead += read
-                        if (totalBytes > 0) {
-                            onProgress((bytesRead.toFloat() / totalBytes).coerceIn(0f, 1f))
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw Exception("HTTP ${response.code}: ${response.message}")
+                }
+
+                val body = response.body ?: throw Exception("Empty response body from update server")
+                val totalBytes = body.contentLength()
+
+                var bytesRead = 0L
+                body.byteStream().use { input ->
+                    apkFile.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            bytesRead += read
+                            if (totalBytes > 0) {
+                                onProgress((bytesRead.toFloat() / totalBytes).coerceIn(0f, 1f))
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
 

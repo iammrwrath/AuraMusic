@@ -52,7 +52,8 @@ object DeepLService {
         }
         
         // Determine if using free or pro API
-        val baseUrl = if (apiKey.endsWith(":fx")) {
+        val trimmedApiKey = apiKey.trim()
+        val baseUrl = if (trimmedApiKey.endsWith(":fx")) {
             "https://api-free.deepl.com/v2/translate"
         } else {
             "https://api.deepl.com/v2/translate"
@@ -73,17 +74,25 @@ object DeepLService {
 
                 val request = Request.Builder()
                     .url(baseUrl)
-                    .addHeader("Authorization", "DeepL-Auth-Key ${apiKey.trim()}")
+                    .addHeader("Authorization", "DeepL-Auth-Key $trimmedApiKey")
                     .addHeader("Content-Type", "application/json")
                     .post(jsonBody.toString().toRequestBody(JSON))
                     .build()
 
-                val response = client.newCall(request).execute()
-                val responseBody = response.body?.string()
+                var isSuccessful = false
+                var responseCode = 0
+                var responseMessage = ""
+                var responseBody: String? = null
+                client.newCall(request).execute().use { response ->
+                    isSuccessful = response.isSuccessful
+                    responseCode = response.code
+                    responseMessage = response.message
+                    responseBody = response.body?.string()
+                }
 
-                if (!response.isSuccessful) {
+                if (!isSuccessful) {
                     // Retry on server errors (5xx)
-                    if (response.code >= 500) {
+                    if (responseCode >= 500) {
                         currentAttempt++
                         kotlinx.coroutines.delay(1000L * currentAttempt)
                         continue
@@ -91,19 +100,20 @@ object DeepLService {
                     
                     val errorMsg = try {
                         JSONObject(responseBody ?: "").optString("message") 
-                            ?: "HTTP ${response.code}: ${response.message}"
+                            ?: "HTTP $responseCode: $responseMessage"
                     } catch (e: Exception) {
-                        "HTTP ${response.code}: ${response.message}"
+                        "HTTP $responseCode: $responseMessage"
                     }
                     return@withContext Result.failure(Exception("Translation failed: $errorMsg"))
                 }
 
-                if (responseBody == null) {
+                val body = responseBody
+                if (body == null) {
                     currentAttempt++
                     continue
                 }
 
-                val jsonResponse = JSONObject(responseBody)
+                val jsonResponse = JSONObject(body)
                 val translations = jsonResponse.optJSONArray("translations")
                 if (translations != null && translations.length() > 0) {
                     val translatedLines = (0 until translations.length()).map { i ->
@@ -122,6 +132,8 @@ object DeepLService {
                         return@withContext Result.success(paddedLines)
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (currentAttempt == maxRetries - 1) {
                     return@withContext Result.failure(e)

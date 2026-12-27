@@ -524,20 +524,32 @@ object YouTube {
         return artist(browseId).getOrNull()?.artist?.channelId ?: browseId
     }
 
+    private fun io.ktor.client.statement.HttpResponse.requireMutationSuccess(op: String) {
+        if (!status.isSuccess()) {
+            throw IllegalStateException("YouTube $op failed with HTTP ${status.value}")
+        }
+    }
+
     suspend fun likeVideo(videoId: String, like: Boolean): Result<Unit> = runCatching {
-        if (like) innerTube.likeVideo(YouTubeClient.WEB_REMIX, videoId)
-        else innerTube.unlikeVideo(YouTubeClient.WEB_REMIX, videoId)
+        val resp =
+            if (like) innerTube.likeVideo(YouTubeClient.WEB_REMIX, videoId)
+            else innerTube.unlikeVideo(YouTubeClient.WEB_REMIX, videoId)
+        resp.requireMutationSuccess("likeVideo")
     }
 
     suspend fun likePlaylist(playlistId: String, like: Boolean): Result<Unit> = runCatching {
         val cleanId = playlistId.removePrefix("VL")
-        if (like) innerTube.likePlaylist(YouTubeClient.WEB_REMIX, cleanId)
-        else innerTube.unlikePlaylist(YouTubeClient.WEB_REMIX, cleanId)
+        val resp =
+            if (like) innerTube.likePlaylist(YouTubeClient.WEB_REMIX, cleanId)
+            else innerTube.unlikePlaylist(YouTubeClient.WEB_REMIX, cleanId)
+        resp.requireMutationSuccess("likePlaylist")
     }
 
     suspend fun subscribeChannel(channelId: String, subscribe: Boolean, params: String? = null): Result<Unit> = runCatching {
-        if (subscribe) innerTube.subscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
-        else innerTube.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
+        val resp =
+            if (subscribe) innerTube.subscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
+            else innerTube.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
+        resp.requireMutationSuccess("subscribeChannel")
     }
 
     suspend fun savePodcast(podcastId: String, save: Boolean): Result<Unit> =
@@ -569,14 +581,17 @@ object YouTube {
 
     suspend fun renamePlaylist(playlistId: String, name: String): Result<Unit> = runCatching {
         innerTube.renamePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), name)
+            .requireMutationSuccess("renamePlaylist")
     }
 
     suspend fun deletePlaylist(playlistId: String): Result<Unit> = runCatching {
         innerTube.deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"))
+            .requireMutationSuccess("deletePlaylist")
     }
 
     suspend fun addToPlaylist(playlistId: String, videoId: String): Result<Unit> = runCatching {
         innerTube.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId)
+            .requireMutationSuccess("addToPlaylist")
     }
 
     suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String): Result<Unit> = runCatching {
@@ -584,15 +599,17 @@ object YouTube {
             YouTubeClient.WEB_REMIX,
             playlistId.removePrefix("VL"),
             addPlaylistId.removePrefix("VL"),
-        )
+        ).requireMutationSuccess("addPlaylistToPlaylist")
     }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String): Result<Unit> = runCatching {
-        innerTube.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId, setVideoId)
+        innerTube.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, videoId)
+            .requireMutationSuccess("removeFromPlaylist")
     }
 
     suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?): Result<Unit> = runCatching {
         innerTube.movePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, successorSetVideoId)
+            .requireMutationSuccess("moveSongPlaylist")
     }
 
     suspend fun uploadCustomThumbnailLink(playlistId: String, image: ByteArray): Result<String> = runCatching {

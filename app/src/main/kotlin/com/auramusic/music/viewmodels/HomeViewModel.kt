@@ -797,6 +797,7 @@ class HomeViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         wrappedManager.dispose()
+        wrappedAudioService.release()
     }
 
     init {

@@ -67,11 +67,7 @@ class MusicWidgetReceiver : AppWidgetProvider() {
                     putExtras(intent)
                 }
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startService(serviceIntent)
-                    } else {
-                        context.startService(serviceIntent)
-                    }
+                    androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
                 } catch (e: Exception) {
                     // Service might be restricted in background
                 }

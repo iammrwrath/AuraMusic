@@ -645,7 +645,7 @@ class MainActivity : FragmentActivity() {
             mutableStateOf(selectedThemeColor)
         }
 
-        val themeColorCache = remember { mutableMapOf<String, Color>() }
+        val themeColorCache = remember { java.util.concurrent.ConcurrentHashMap<String, Color>() }
 
         LaunchedEffect(selectedThemeColor) {
             if (!enableDynamicTheme) {
@@ -929,8 +929,9 @@ class MainActivity : FragmentActivity() {
 
                     topAppBarScrollBehavior.state.resetHeightOffset()
 
-                    // Collapse player when navigating to equalizer
-                    if (navBackStackEntry?.destination?.route == "equalizer" &&
+                    // Collapse player when navigating to equalizer or car mode
+                    val route = navBackStackEntry?.destination?.route
+                    if ((route == "equalizer" || route == "car_mode") &&
                         playerBottomSheetState.isExpanded
                     ) {
                         playerBottomSheetState.collapseSoft()
@@ -1192,7 +1193,8 @@ class MainActivity : FragmentActivity() {
                             // Pre-calculate values for graphicsLayer to avoid reading state during composition
                             val navBarTotalHeight = bottomInset + NavigationBarHeight
 
-                            if (!showRail && currentRoute != "wrapped") {
+                            val isFullscreenRoute = currentRoute == "wrapped" || currentRoute == "car_mode"
+                            if (!showRail && !isFullscreenRoute) {
                                 Box {
                                     if (activePlayerConnection != null) {
                                         BottomSheetPlayer(
@@ -1256,7 +1258,7 @@ class MainActivity : FragmentActivity() {
                                     )
                                 }
                             } else {
-                                if (currentRoute != "wrapped") {
+                                if (!isFullscreenRoute) {
                                     if (activePlayerConnection != null) {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,

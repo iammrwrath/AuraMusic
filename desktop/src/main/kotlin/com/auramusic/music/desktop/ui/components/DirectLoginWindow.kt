@@ -154,20 +154,32 @@ object DirectLoginManager {
                     } catch (_: Exception) {}
                 }
 
-                // 3. From JavaScript DOM
+                // 3. From JavaScript DOM (synchronously on FX thread so collected is never mutated concurrently)
                 try {
-                    Platform.runLater {
-                        try {
-                            val docCookie = (webViewRef?.engine?.executeScript("document.cookie") as? String).orEmpty()
-                            if (docCookie.isNotBlank()) {
-                                docCookie.split(";").forEach { pair ->
-                                    val parts = pair.trim().split("=", limit = 2)
-                                    if (parts.size == 2 && parts[0].isNotBlank()) {
-                                        collected[parts[0].trim()] = parts[1].trim()
-                                    }
+                    val docCookie: String =
+                        if (Platform.isFxApplicationThread()) {
+                            (webViewRef?.engine?.executeScript("document.cookie") as? String).orEmpty()
+                        } else {
+                            val latch = java.util.concurrent.CountDownLatch(1)
+                            var result = ""
+                            Platform.runLater {
+                                try {
+                                    result = (webViewRef?.engine?.executeScript("document.cookie") as? String).orEmpty()
+                                } catch (_: Exception) {
+                                } finally {
+                                    latch.countDown()
                                 }
                             }
-                        } catch (_: Exception) {}
+                            latch.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                            result
+                        }
+                    if (docCookie.isNotBlank()) {
+                        docCookie.split(";").forEach { pair ->
+                            val parts = pair.trim().split("=", limit = 2)
+                            if (parts.size == 2 && parts[0].isNotBlank()) {
+                                collected[parts[0].trim()] = parts[1].trim()
+                            }
+                        }
                     }
                 } catch (_: Exception) {}
 
