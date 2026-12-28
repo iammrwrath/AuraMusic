@@ -117,6 +117,12 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         Timber.tag(TAG)
             .d("Configured: sampleRate=$sampleRate, channels=$channelCount, encoding=$encoding")
 
+        // Only support 16-bit PCM stereo/mono with a valid sample rate; bypass cleanly otherwise
+        if (encoding != C.ENCODING_PCM_16BIT || channelCount > 2 || sampleRate <= 0) {
+            isActive = false
+            return AudioProcessor.AudioFormat.NOT_SET
+        }
+
         // Apply pending profile if one exists
         pendingProfile?.let { profile ->
             preampGain = 10.0.pow(profile.preamp / 20.0)
@@ -125,12 +131,6 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
             pendingProfile = null
             Timber.tag(TAG)
                 .d("Applied pending profile with ${filters.size} bands and ${profile.preamp} dB preamp")
-        }
-
-        // Only support 16-bit PCM stereo/mono; bypass cleanly for float/24-bit/multichannel streams
-        if (encoding != C.ENCODING_PCM_16BIT || channelCount > 2) {
-            isActive = false
-            return AudioProcessor.AudioFormat.NOT_SET
         }
 
         isActive = true

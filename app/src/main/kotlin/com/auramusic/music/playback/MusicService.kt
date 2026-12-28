@@ -2061,7 +2061,8 @@ class MusicService :
                 releaseExoPlayer(pending)
             }
             secondaryPlayer = null
-            cleanupCrossfade(notifySleepTimer = false)
+            val fadingSessionId = fadingPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
+            cleanupCrossfade(fadingPlayerSessionId = fadingSessionId, notifySleepTimer = false)
         }
 
         currentQueue = queue
@@ -4686,15 +4687,13 @@ class MusicService :
                 startForeground(NOTIFICATION_ID, notification)
             }
             true
-        } catch (e: ForegroundServiceStartNotAllowedException) {
-            Timber.tag(TAG).w(e, deniedMessage)
-            if (stopOnFailure) {
-                stopSelf()
-            }
-            false
         } catch (e: Exception) {
-            Timber.tag(TAG).e(e, failureMessage)
-            reportException(e)
+            if (isForegroundServiceStartNotAllowedException(e)) {
+                Timber.tag(TAG).w(e, deniedMessage)
+            } else {
+                Timber.tag(TAG).e(e, failureMessage)
+                reportException(e)
+            }
             if (stopOnFailure) {
                 stopSelf()
             }
@@ -4842,8 +4841,21 @@ class MusicService :
         startId: Int,
     ): Int {
         if (taskCleared) {
-            // A media button press (headset, car) is the user resuming; anything else is a stale restart.
-            if (intent?.action != Intent.ACTION_MEDIA_BUTTON) {
+            // Explicit user-initiated actions (media buttons, widgets, alarms) lift taskCleared
+            // and must proceed to startForeground() when launched via startForegroundService().
+            val isExplicitResumeAction =
+                when (intent?.action) {
+                    Intent.ACTION_MEDIA_BUTTON,
+                    ACTION_ALARM_TRIGGER,
+                    MusicWidgetReceiver.ACTION_PLAY_PAUSE,
+                    MusicWidgetReceiver.ACTION_LIKE,
+                    MusicWidgetReceiver.ACTION_NEXT,
+                    MusicWidgetReceiver.ACTION_PREVIOUS,
+                    PlaylistWidgetReceiver.ACTION_PLAY_TARGET,
+                    -> true
+                    else -> false
+                }
+            if (!isExplicitResumeAction) {
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -5121,8 +5133,6 @@ class MusicService :
     private fun runGuardedAgainstForegroundStartDenial(block: () -> Unit) {
         try {
             block()
-        } catch (e: ForegroundServiceStartNotAllowedException) {
-            handleForegroundServiceStartNotAllowed(e)
         } catch (e: RuntimeException) {
             if (isForegroundServiceStartNotAllowedException(e)) {
                 handleForegroundServiceStartNotAllowed(e)

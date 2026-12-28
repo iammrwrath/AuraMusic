@@ -285,12 +285,23 @@ constructor(
                         songUrlCache.invalidate(downloadId)
 
                         scope.launch {
+                            // If the user immediately re-queued this song, skip clearing DB and in-memory state.
+                            val currentEntry = downloads.value[downloadId]
+                            if (currentEntry != null && currentEntry !== download && currentEntry.state != Download.STATE_REMOVING) {
+                                Timber.tag(TAG).d("Skipping stale removal for re-queued download $downloadId")
+                                return@launch
+                            }
                             runCatching {
                                 database.updateDownloadedInfo(downloadId, false, null)
                             }.onSuccess {
                                 downloads.update { map ->
-                                    map.toMutableMap().apply {
-                                        remove(downloadId)
+                                    val existing = map[downloadId]
+                                    if (existing === download || existing?.state == Download.STATE_REMOVING) {
+                                        map.toMutableMap().apply {
+                                            remove(downloadId)
+                                        }
+                                    } else {
+                                        map
                                     }
                                 }
                                 Timber.tag(TAG).d("Successfully removed download $downloadId from in-memory map")

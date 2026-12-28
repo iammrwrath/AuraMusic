@@ -99,7 +99,8 @@ object DeepLService {
                     }
                     
                     val errorMsg = try {
-                        JSONObject(responseBody ?: "").optString("message") 
+                        JSONObject(responseBody ?: "").optString("message")
+                            .takeIf { it.isNotBlank() }
                             ?: "HTTP $responseCode: $responseMessage"
                     } catch (e: Exception) {
                         "HTTP $responseCode: $responseMessage"

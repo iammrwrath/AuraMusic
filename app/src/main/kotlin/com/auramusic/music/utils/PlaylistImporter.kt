@@ -124,7 +124,7 @@ object PlaylistImporter {
                                 }
                                 foundId = fetchedSong.id
                             }
-                        }
+                        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     }
                 }
 
@@ -156,7 +156,7 @@ object PlaylistImporter {
                             }
                             foundId = topSong.id
                         }
-                    }
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 }
 
                 val resolvedId = foundId
