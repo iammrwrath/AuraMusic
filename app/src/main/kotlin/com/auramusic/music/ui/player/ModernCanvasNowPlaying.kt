@@ -57,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -87,10 +88,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
+import com.auramusic.music.LocalDatabase
 import com.auramusic.music.LocalPlayerConnection
 import com.auramusic.music.R
 import com.auramusic.music.extensions.togglePlayPause
 import com.auramusic.music.lyrics.LyricsEntry
+import com.auramusic.music.lyrics.LyricsTranslationHelper
 import com.auramusic.music.lyrics.LyricsUtils
 import com.auramusic.music.models.MediaMetadata
 import com.auramusic.music.playback.video.VideoPlayerManager
@@ -138,6 +141,7 @@ fun ModernCanvasNowPlaying(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
     val isNothing = LocalNothingTheme.current
 
@@ -151,6 +155,14 @@ fun ModernCanvasNowPlaying(
         com.auramusic.music.constants.HardwareDeckTransportKey,
         defaultValue = false,
     )
+    val translateLanguage by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.TranslateLanguageKey,
+        defaultValue = "en",
+    )
+    val translateMode by com.auramusic.music.utils.rememberPreference(
+        com.auramusic.music.constants.TranslateModeKey,
+        defaultValue = "Literal",
+    )
 
     val isLiked = currentSong?.song?.liked == true
     val parsedLyrics = remember(currentLyrics?.lyrics) {
@@ -160,15 +172,49 @@ fun ModernCanvasNowPlaying(
             .orEmpty()
     }
 
-    val dbTranslatedLines = remember(currentLyrics?.translatedLyrics) {
-        currentLyrics?.translatedLyrics
-            ?.takeIf { it.isNotBlank() }
+    val dbTranslatedLines = remember(
+        currentLyrics?.translatedLyrics,
+        currentLyrics?.translationLanguage,
+        translateLanguage,
+    ) {
+        currentLyrics
+            ?.takeIf {
+                it.translatedLyrics.isNotBlank() &&
+                    (it.translationLanguage.isBlank() || it.translationLanguage.equals(translateLanguage, ignoreCase = true))
+            }
+            ?.translatedLyrics
             ?.split("\n")
             .orEmpty()
     }
 
-    // Separate original language line vs English translation (supports both inline "orig^trans" and DB translatedLyrics)
-    val bilingualLyrics = remember(parsedLyrics, dbTranslatedLines) {
+    var liveTranslatedLines by remember(mediaMetadata.id, currentLyrics?.lyrics, translateLanguage) {
+        mutableStateOf<List<String>>(emptyList())
+    }
+
+    LaunchedEffect(mediaMetadata.id, currentLyrics?.lyrics, dbTranslatedLines.isNotEmpty(), translateLanguage, translateMode) {
+        if (parsedLyrics.isEmpty()) return@LaunchedEffect
+        val hasInlineTranslations = parsedLyrics.any { it.text.contains("^") }
+        if (hasInlineTranslations || dbTranslatedLines.isNotEmpty()) return@LaunchedEffect
+
+        val nonEmptyLines = parsedLyrics.map { it.text.trim() }.filter { it.isNotBlank() }
+        if (nonEmptyLines.isEmpty()) return@LaunchedEffect
+
+        val translated = LyricsTranslationHelper.autoTranslateLyrics(
+            nonEmptyLines = nonEmptyLines,
+            targetLanguage = translateLanguage,
+            mode = translateMode,
+            songId = mediaMetadata.id,
+            database = database,
+        )
+        if (!translated.isNullOrEmpty()) {
+            liveTranslatedLines = translated
+        }
+    }
+
+    val effectiveTranslatedLines = if (dbTranslatedLines.isNotEmpty()) dbTranslatedLines else liveTranslatedLines
+
+    // Separate original language line vs target language translation (supports inline "orig^trans", DB, and live translation)
+    val bilingualLyrics = remember(parsedLyrics, effectiveTranslatedLines) {
         var nonEmptyIdx = 0
         parsedLyrics.map { entry ->
             val raw = entry.text.trim()
@@ -177,15 +223,15 @@ fun ModernCanvasNowPlaying(
             } else {
                 raw to null
             }
-            val dbTrans = if (raw.isNotBlank()) {
-                dbTranslatedLines.getOrNull(nonEmptyIdx++)?.trim()?.takeIf { it.isNotBlank() }
+            val dbOrLiveTrans = if (raw.isNotBlank()) {
+                effectiveTranslatedLines.getOrNull(nonEmptyIdx++)?.trim()?.takeIf { it.isNotBlank() }
             } else {
                 null
             }
             BilingualLyricLine(
                 time = entry.time,
                 original = orig,
-                translation = inlineTrans ?: dbTrans,
+                translation = inlineTrans ?: dbOrLiveTrans,
             )
         }
     }
@@ -985,12 +1031,13 @@ fun ModernCanvasNowPlaying(
                 }
             }
 
-            // 3. Dynamic Artwork-Tinted Glass "Lyrics Preview" Card (English translation when available + 1-tap toggle)
+            // 3. Dynamic Artwork-Tinted Glass "Lyrics Preview" Card (Live translation when available + 1-tap toggle)
             ModernLyricsPreviewCard(
                 bilingualLyrics = bilingualLyrics,
                 activeLyricIndex = activeLyricIndex,
                 hasAnyTranslation = hasAnyTranslation,
                 showTranslation = showTranslationInPreview,
+                targetLanguageCode = translateLanguage,
                 onToggleTranslation = { showTranslationInPreview = !showTranslationInPreview },
                 topColor = lyricsCardTopColor,
                 bottomColor = lyricsCardBottomColor,
@@ -1032,6 +1079,7 @@ private fun ModernLyricsPreviewCard(
     activeLyricIndex: Int,
     hasAnyTranslation: Boolean,
     showTranslation: Boolean,
+    targetLanguageCode: String,
     onToggleTranslation: () -> Unit,
     topColor: Color,
     bottomColor: Color,
@@ -1078,11 +1126,13 @@ private fun ModernLyricsPreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val langBadge = targetLanguageCode.ifBlank { "en" }.uppercase()
+                val langName = LyricsTranslationHelper.getLanguageDisplayName(targetLanguageCode)
                 Text(
                     text = when {
-                        isNothing && hasAnyTranslation && showTranslation -> "LYRICS PREVIEW • EN"
+                        isNothing && hasAnyTranslation && showTranslation -> "LYRICS PREVIEW • $langBadge"
                         isNothing -> "LYRICS PREVIEW"
-                        hasAnyTranslation && showTranslation -> "Lyrics preview • English"
+                        hasAnyTranslation && showTranslation -> "Lyrics preview • $langName"
                         else -> "Lyrics preview"
                     },
                     color = textColor.copy(alpha = 0.92f),

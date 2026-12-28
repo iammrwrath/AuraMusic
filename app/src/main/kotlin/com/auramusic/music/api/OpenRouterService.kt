@@ -259,15 +259,34 @@ internal fun apiErrorMessage(
     body: String?,
     code: Int,
     message: String,
-): String =
-    runCatching {
-        translationJson
-            .parseToJsonElement(body.orEmpty())
-            .jsonObject["error"]
-            ?.jsonObject
-            ?.get("message")
-            ?.jsonPrimitive
-            ?.contentOrNull
-    }.getOrNull()
-        .takeUnless { it.isNullOrBlank() }
-        ?: "HTTP $code: $message"
+): String {
+    val parsedMessage =
+        runCatching {
+            val element = translationJson.parseToJsonElement(body.orEmpty())
+            val obj =
+                when (element) {
+                    is JsonObject -> element
+                    else -> element.jsonArray.firstOrNull()?.jsonObject
+                }
+            obj
+                ?.get("error")
+                ?.jsonObject
+                ?.get("message")
+                ?.jsonPrimitive
+                ?.contentOrNull
+        }.getOrNull()
+    if (!parsedMessage.isNullOrBlank()) return parsedMessage
+
+    val reason =
+        message.ifBlank {
+            when (code) {
+                401 -> "Unauthorized (invalid API key)"
+                402 -> "Insufficient credits"
+                403 -> "Forbidden"
+                429 -> "Rate limit or quota exceeded"
+                in 500..599 -> "Server error"
+                else -> "Request failed"
+            }
+        }
+    return "HTTP $code: $reason"
+}

@@ -57,6 +57,7 @@ object OpenRouterStreamingService {
                         model = model,
                         mode = mode,
                         customSystemPrompt = customSystemPrompt,
+                        baseUrl = baseUrl,
                         stream = true,
                     )
                 val request =

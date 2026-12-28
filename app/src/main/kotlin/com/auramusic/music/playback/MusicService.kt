@@ -5732,15 +5732,15 @@ class MusicService :
                                 }
                             }
                         } else {
-                            // Auto-translate in background if user has AI translation configured
+                            // Auto-translate in background using configured AI provider or built-in live translation
                             val aiProvider = dataStore.get(AiProviderKey, "OpenRouter")
                             val openRouterApiKey = dataStore.get(OpenRouterApiKey, "")
                             val deeplApiKey = dataStore.get(DeeplApiKey, "")
                             val effectiveApiKey = if (aiProvider == "DeepL") deeplApiKey else openRouterApiKey
+                            val targetLanguage = dataStore.get(TranslateLanguageKey, "en")
+                            val translateMode = dataStore.get(TranslateModeKey, "Literal")
 
                             if (effectiveApiKey.isNotBlank()) {
-                                val targetLanguage = dataStore.get(TranslateLanguageKey, "en")
-                                val translateMode = dataStore.get(TranslateModeKey, "Literal")
                                 val openRouterBaseUrl = dataStore.get(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
                                 val openRouterModel = dataStore.get(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
                                 val deeplFormality = dataStore.get(DeeplFormalityKey, "default")
@@ -5763,6 +5763,22 @@ class MusicService :
                                     database = database,
                                     systemPrompt = aiSystemPrompt,
                                 )
+                            } else {
+                                val nonEmptyEntries = entries.filter { it.text.isNotBlank() }
+                                val translated = LyricsTranslationHelper.autoTranslateLyrics(
+                                    nonEmptyLines = nonEmptyEntries.map { it.text.trim() },
+                                    targetLanguage = targetLanguage,
+                                    mode = translateMode,
+                                    songId = songId,
+                                    database = database,
+                                )
+                                if (!translated.isNullOrEmpty()) {
+                                    nonEmptyEntries.forEachIndexed { idx, entry ->
+                                        translated.getOrNull(idx)?.trim()?.takeIf { it.isNotBlank() }?.let { trans ->
+                                            entry.translatedTextFlow.value = trans
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

@@ -10,8 +10,10 @@ import com.auramusic.music.db.MusicDatabase
 import com.auramusic.music.db.entities.LyricsEntity
 import com.auramusic.music.db.entities.SongEntity
 import com.auramusic.music.api.DeepLService
+import com.auramusic.music.api.GoogleTranslateService
 import com.auramusic.music.api.OpenRouterService
 import com.auramusic.music.api.OpenRouterStreamingService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -52,6 +55,9 @@ object LyricsTranslationHelper {
     // Cache translations in memory to avoid redundant API calls during a session
     private val translationCache = ConcurrentHashMap<String, List<String>>()
 
+    // Track lyrics+language keys already confirmed to be in the target language
+    private val sameLanguageCache = ConcurrentHashMap.newKeySet<String>()
+
     // Map of language codes to full names for better AI understanding
     private val LanguageCodeToName = mapOf(
         "en" to "English",
@@ -77,6 +83,17 @@ object LyricsTranslationHelper {
         "sv" to "Swedish",
         "uk" to "Ukrainian"
     )
+
+    fun getLanguageDisplayName(targetLanguage: String): String {
+        val code = targetLanguage.ifBlank { "en" }
+        return LanguageCodeToName[code]
+            ?: try {
+                Locale.forLanguageTag(code).displayLanguage.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) }
+            } catch (e: Exception) {
+                null
+            }
+            ?: code.uppercase()
+    }
 
     fun setCompositionActive(active: Boolean) {
         isCompositionActive = active
@@ -141,8 +158,13 @@ object LyricsTranslationHelper {
             return
         }
         
-        // Only load if language and mode match
-        if (lyricsEntity.translationLanguage != targetLanguage || lyricsEntity.translationMode != mode) {
+        // Load if language matches and mode either matches or was saved by automatic live translation
+        val languageMatches = lyricsEntity.translationLanguage.equals(targetLanguage, ignoreCase = true)
+        val modeMatches =
+            lyricsEntity.translationMode.isBlank() ||
+                lyricsEntity.translationMode == "Auto" ||
+                lyricsEntity.translationMode == mode
+        if (!languageMatches || !modeMatches) {
             _hasActiveTranslations.value = false
             lyrics.forEach { it.translatedTextFlow.value = null }
             return
@@ -151,7 +173,7 @@ object LyricsTranslationHelper {
         val translatedLines = lyricsEntity.translatedLyrics.split("\n")
         val nonEmptyEntries = lyrics.filter { it.text.isNotBlank() }
         
-        if (translatedLines.size >= nonEmptyEntries.size) {
+        if (translatedLines.isNotEmpty() && nonEmptyEntries.isNotEmpty()) {
             var transIndex = 0
             lyrics.forEach { entry ->
                 if (entry.text.isNotBlank() && transIndex < translatedLines.size) {
@@ -165,6 +187,85 @@ object LyricsTranslationHelper {
             val cacheKey = getCacheKey(fullText, mode, targetLanguage)
             translationCache[cacheKey] = translatedLines
             _hasActiveTranslations.value = true
+        }
+    }
+
+    /**
+     * Automatically detects the language of [nonEmptyLines] and translates them live into
+     * [targetLanguage] if the lyrics are not already in [targetLanguage].
+     * Returns the translated lines, or null if the song is already in [targetLanguage] or translation fails.
+     */
+    suspend fun autoTranslateLyrics(
+        nonEmptyLines: List<String>,
+        targetLanguage: String = "en",
+        mode: String = "Literal",
+        songId: String = "",
+        database: MusicDatabase? = null,
+    ): List<String>? =
+        withContext(Dispatchers.IO) {
+            if (nonEmptyLines.isEmpty()) return@withContext null
+
+            val effectiveTarget = targetLanguage.ifBlank { "en" }
+            val fullText = nonEmptyLines.joinToString("\n")
+            val langKey = "${fullText.hashCode()}_${effectiveTarget.lowercase()}"
+            if (sameLanguageCache.contains(langKey)) {
+                return@withContext null
+            }
+
+            val cacheKey = getCacheKey(fullText, mode, effectiveTarget)
+            val cached = translationCache[cacheKey]
+            if (cached != null && cached.isNotEmpty()) {
+                persistTranslationIfMissing(songId, database, cached, effectiveTarget, mode)
+                return@withContext cached
+            }
+
+            try {
+                val result = GoogleTranslateService.translateLines(nonEmptyLines, effectiveTarget)
+                val googleResult = result.getOrNull() ?: return@withContext null
+
+                if (googleResult.isSameLanguage) {
+                    sameLanguageCache.add(langKey)
+                    return@withContext null
+                }
+
+                translationCache[cacheKey] = googleResult.translatedLines
+                persistTranslationIfMissing(songId, database, googleResult.translatedLines, effectiveTarget, mode)
+                googleResult.translatedLines
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w(e, "Live auto-translation failed for songId=$songId")
+                null
+            }
+        }
+
+    private suspend fun persistTranslationIfMissing(
+        songId: String,
+        database: MusicDatabase?,
+        translatedLines: List<String>,
+        targetLanguage: String,
+        mode: String,
+    ) {
+        if (songId.isBlank() || database == null || translatedLines.isEmpty()) return
+        try {
+            val currentLyrics = database.lyrics(songId).first()
+            if (currentLyrics != null &&
+                (currentLyrics.translatedLyrics.isBlank() ||
+                    !currentLyrics.translationLanguage.equals(targetLanguage, ignoreCase = true))
+            ) {
+                database.query {
+                    upsert(
+                        currentLyrics.copy(
+                            translatedLyrics = translatedLines.joinToString("\n"),
+                            translationLanguage = targetLanguage,
+                            translationMode = mode,
+                        ),
+                    )
+                }
+                _translationSaved.tryEmit(Unit)
+            }
+        } catch (e: Exception) {
+            Timber.e(e, "Failed to persist live translated lyrics to database")
         }
     }
 
@@ -194,12 +295,8 @@ object LyricsTranslationHelper {
         translationJob =
             scope.launch(Dispatchers.IO) {
                 try {
-                    // Validate inputs
                     val effectiveApiKey = if (provider == "DeepL") deeplApiKey else apiKey
-                    if (effectiveApiKey.isBlank()) {
-                        _status.value = TranslationStatus.Error(context.getString(com.auramusic.music.R.string.ai_error_api_key_required))
-                        return@launch
-                    }
+                    val useBuiltInGoogle = effectiveApiKey.isBlank()
 
                     if (lyrics.isEmpty()) {
                         _status.value = TranslationStatus.Error(context.getString(com.auramusic.music.R.string.ai_error_no_lyrics))
@@ -279,7 +376,14 @@ object LyricsTranslationHelper {
                             ?: targetLanguage
 
                     val result =
-                        if (provider == "DeepL") {
+                        if (useBuiltInGoogle) {
+                            Timber.d("Using built-in Google Translate for live lyrics translation")
+                            GoogleTranslateService
+                                .translateLines(
+                                    lines = nonEmptyEntries.map { it.second.text },
+                                    targetLanguage = targetLanguage,
+                                ).map { it.translatedLines }
+                        } else if (provider == "DeepL") {
                             Timber.d("Using DeepL for translation")
                             // DeepL only supports translation mode
                             DeepLService.translate(
@@ -362,7 +466,24 @@ object LyricsTranslationHelper {
                             )
                         }
 
-                    result
+                    val finalResult =
+                        if (result.isFailure && !useBuiltInGoogle && mode != "Romanized" && mode != "Transcribed") {
+                            Timber.w(
+                                result.exceptionOrNull(),
+                                "Primary translation provider ($provider) failed; falling back to built-in Google Translate",
+                            )
+                            val fallback =
+                                GoogleTranslateService
+                                    .translateLines(
+                                        lines = nonEmptyEntries.map { it.second.text },
+                                        targetLanguage = targetLanguage,
+                                    ).map { it.translatedLines }
+                            if (fallback.isSuccess) fallback else result
+                        } else {
+                            result
+                        }
+
+                    finalResult
                         .onSuccess { translatedLines ->
                             // Cache the translations
                             val cacheKey = getCacheKey(fullText, mode, targetLanguage)
