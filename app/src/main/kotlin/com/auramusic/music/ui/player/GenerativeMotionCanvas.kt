@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -102,14 +103,15 @@ fun GenerativeMotionCanvas(
 
     // Smoothly damped time accumulator: slows down on pause without jumping to 0f
     var elapsedSeconds by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isPlaying) {
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
+    LaunchedEffect(Unit) {
         var lastNanos = 0L
-        var speed = if (isPlaying) 1.0f else 0.25f
+        var speed = if (latestIsPlaying) 1.0f else 0.25f
         while (true) {
             withFrameNanos { frameNanos ->
                 if (lastNanos != 0L) {
                     val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    val targetSpeed = if (isPlaying) 1.0f else 0.25f
+                    val targetSpeed = if (latestIsPlaying) 1.0f else 0.25f
                     speed += (targetSpeed - speed) * (dt * 4f).coerceAtMost(1f)
                     elapsedSeconds += dt * speed
                 }

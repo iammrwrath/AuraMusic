@@ -17,6 +17,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.url
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -26,12 +27,12 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.jvm.javaio.toByteReadChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
-import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.Proxy
@@ -43,17 +44,35 @@ import java.util.concurrent.TimeUnit
  * YouTube request construction, session handling, retries, and authenticated mutations.
  */
 class InnerTube {
+    @Volatile
     private var configuredProxy: Proxy? = null
+
+    @Volatile
     private var configuredProxyAuth: String? = null
-    private var httpClient = createClient()
-    private var innerTubeX = InnerTubeX(httpClient)
-    private var transportGeneration = 0L
+
+    @Volatile
+    private var transport: ExtractionTransport = createInitialTransport()
+
+    private val httpClient: HttpClient
+        get() = transport.httpClient
+
+    private val innerTubeX: InnerTubeX
+        get() = transport.innerTube
 
     class ExtractionTransport internal constructor(
         val innerTube: InnerTubeX,
         val httpClient: HttpClient,
         val generation: Long,
     )
+
+    private fun createInitialTransport(): ExtractionTransport {
+        val client = createClient()
+        return ExtractionTransport(
+            innerTube = InnerTubeX(client),
+            httpClient = client,
+            generation = 0L,
+        )
+    }
 
     var locale: YouTubeLocale
         get() = innerTubeX.locale
@@ -88,17 +107,21 @@ class InnerTube {
     var proxy: Proxy?
         get() = configuredProxy
         set(value) {
-            if (configuredProxy == value) return
-            configuredProxy = value
-            recreateTransport()
+            synchronized(this) {
+                if (configuredProxy == value) return
+                configuredProxy = value
+                recreateTransport()
+            }
         }
 
     var proxyAuth: String?
         get() = configuredProxyAuth
         set(value) {
-            if (configuredProxyAuth == value) return
-            configuredProxyAuth = value
-            if (configuredProxy != null) recreateTransport()
+            synchronized(this) {
+                if (configuredProxyAuth == value) return
+                configuredProxyAuth = value
+                if (configuredProxy != null) recreateTransport()
+            }
         }
 
     var useLoginForBrowse: Boolean
@@ -109,12 +132,11 @@ class InnerTube {
 
     @Synchronized
     private fun recreateTransport() {
-        val session = innerTubeX.sessionSnapshot()
-        innerTubeX.close()
-        httpClient.close()
-        httpClient = createClient()
-        innerTubeX =
-            InnerTubeX(httpClient).also { replacement ->
+        val previous = transport
+        val session = previous.innerTube.sessionSnapshot()
+        val newClient = createClient()
+        val newTube =
+            InnerTubeX(newClient).also { replacement ->
                 replacement.locale = session.locale
                 replacement.replaceSession(
                     cookie = session.cookie,
@@ -125,16 +147,16 @@ class InnerTube {
                 )
                 replacement.regionOverrideActive = session.regionOverrideActive
             }
-        transportGeneration++
+        // Swap atomically without closing previous client immediately so in-flight requests finish cleanly.
+        transport =
+            ExtractionTransport(
+                innerTube = newTube,
+                httpClient = newClient,
+                generation = previous.generation + 1L,
+            )
     }
 
-    @Synchronized
-    fun extractionTransport(): ExtractionTransport =
-        ExtractionTransport(
-            innerTube = innerTubeX,
-            httpClient = httpClient,
-            generation = transportGeneration,
-        )
+    fun extractionTransport(): ExtractionTransport = transport
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun createClient() =
@@ -165,10 +187,12 @@ class InnerTube {
                     writeTimeout(60, TimeUnit.SECONDS)
                     protocols(listOf(okhttp3.Protocol.HTTP_2, okhttp3.Protocol.HTTP_1_1))
                     retryOnConnectionFailure(true)
-                    cache(okhttp3.Cache(File(System.getProperty("java.io.tmpdir"), "http_cache"), 50L * 1024L * 1024L))
                     configuredProxy?.let(::proxy)
-                    configuredProxyAuth?.let { auth ->
+                    configuredProxyAuth?.takeIf { it.isNotBlank() }?.let { auth ->
                         proxyAuthenticator { _, response ->
+                            if (response.request.header("Proxy-Authorization") != null) {
+                                return@proxyAuthenticator null
+                            }
                             response.request
                                 .newBuilder()
                                 .header("Proxy-Authorization", auth)
@@ -395,9 +419,10 @@ class InnerTube {
 
     private suspend fun returnYouTubeDislike(videoId: String) =
         withRetry {
-            httpClient.get("https://returnyoutubedislikeapi.com/Votes?videoId=$videoId") {
+            httpClient.get("https://returnyoutubedislikeapi.com/Votes") {
+                parameter("videoId", videoId)
                 contentType(ContentType.Application.Json)
-            }
+            }.requireSuccess("returnYouTubeDislike")
         }
 
     private suspend fun <T> withRetry(
@@ -421,7 +446,7 @@ class InnerTube {
     }
 
     suspend fun getMediaInfo(videoId: String): Result<MediaInfo> =
-        runCatching {
+        try {
             val response =
                 next(
                     client = YouTubeClient.WEB,
@@ -452,26 +477,32 @@ class InnerTube {
             val returnYouTubeDislikeResponse =
                 returnYouTubeDislike(videoId).body<ReturnYouTubeDislikeResponse>()
 
-            MediaInfo(
-                videoId = videoId,
-                title = baseForTitle?.title?.runs?.firstOrNull()?.text,
-                author = baseForInfo?.owner?.videoOwnerRenderer?.title?.runs?.firstOrNull()?.text,
-                authorId = baseForInfo?.owner?.videoOwnerRenderer?.navigationEndpoint?.browseEndpoint?.browseId,
-                authorThumbnail =
-                    baseForInfo
-                        ?.owner
-                        ?.videoOwnerRenderer
-                        ?.thumbnail
-                        ?.thumbnails
-                        ?.find { it.height == 48 }
-                        ?.url
-                        ?.replace("s48", "s960"),
-                description = baseForInfo?.attributedDescription?.content,
-                subscribers = baseForInfo?.owner?.videoOwnerRenderer?.subscriberCountText?.simpleText?.split(" ")?.firstOrNull(),
-                uploadDate = baseForTitle?.dateText?.simpleText,
-                viewCount = returnYouTubeDislikeResponse.viewCount,
-                like = returnYouTubeDislikeResponse.likes,
-                dislike = returnYouTubeDislikeResponse.dislikes,
+            Result.success(
+                MediaInfo(
+                    videoId = videoId,
+                    title = baseForTitle?.title?.runs?.firstOrNull()?.text,
+                    author = baseForInfo?.owner?.videoOwnerRenderer?.title?.runs?.firstOrNull()?.text,
+                    authorId = baseForInfo?.owner?.videoOwnerRenderer?.navigationEndpoint?.browseEndpoint?.browseId,
+                    authorThumbnail =
+                        baseForInfo
+                            ?.owner
+                            ?.videoOwnerRenderer
+                            ?.thumbnail
+                            ?.thumbnails
+                            ?.find { it.height == 48 }
+                            ?.url
+                            ?.replace("s48", "s960"),
+                    description = baseForInfo?.attributedDescription?.content,
+                    subscribers = baseForInfo?.owner?.videoOwnerRenderer?.subscriberCountText?.simpleText?.split(" ")?.firstOrNull(),
+                    uploadDate = baseForTitle?.dateText?.simpleText,
+                    viewCount = returnYouTubeDislikeResponse.viewCount,
+                    like = returnYouTubeDislikeResponse.likes,
+                    dislike = returnYouTubeDislikeResponse.dislikes,
+                ),
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
 }

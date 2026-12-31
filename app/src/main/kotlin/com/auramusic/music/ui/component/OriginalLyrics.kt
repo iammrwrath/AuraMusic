@@ -145,24 +145,9 @@ import com.auramusic.music.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
 import com.auramusic.music.lyrics.LyricsEntry
 import com.auramusic.music.lyrics.LyricsResyncHelper
 import com.auramusic.music.lyrics.LyricsTranslationHelper
+import com.auramusic.music.lyrics.LyricsUtils
 import com.auramusic.music.lyrics.LyricsUtils.findCurrentLineIndex
-import com.auramusic.music.lyrics.LyricsUtils.isBelarusian
-import com.auramusic.music.lyrics.LyricsUtils.isBulgarian
-import com.auramusic.music.lyrics.LyricsUtils.isChinese
-import com.auramusic.music.lyrics.LyricsUtils.isHindi
-import com.auramusic.music.lyrics.LyricsUtils.isJapanese
-import com.auramusic.music.lyrics.LyricsUtils.isKorean
-import com.auramusic.music.lyrics.LyricsUtils.isKyrgyz
-import com.auramusic.music.lyrics.LyricsUtils.isMacedonian
-import com.auramusic.music.lyrics.LyricsUtils.isRussian
-import com.auramusic.music.lyrics.LyricsUtils.isSerbian
-import com.auramusic.music.lyrics.LyricsUtils.isUkrainian
 import com.auramusic.music.lyrics.LyricsUtils.parseLyrics
-import com.auramusic.music.lyrics.LyricsUtils.romanizeChinese
-import com.auramusic.music.lyrics.LyricsUtils.romanizeCyrillic
-import com.auramusic.music.lyrics.LyricsUtils.romanizeHindi
-import com.auramusic.music.lyrics.LyricsUtils.romanizeJapanese
-import com.auramusic.music.lyrics.LyricsUtils.romanizeKorean
 import com.auramusic.music.lyrics.lyricsTextLooksSynced
 import com.auramusic.music.ui.component.shimmer.ShimmerHost
 import com.auramusic.music.ui.component.shimmer.TextPlaceholder
@@ -176,6 +161,7 @@ import com.auramusic.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -260,104 +246,43 @@ fun OriginalLyrics(
     val enabledLanguages = decodedList.filter { (_, checked) -> checked }.map { (lang, _) -> lang }
 
     val lines =
-        remember(lyrics, scope) {
+        remember(lyrics) {
             if (lyrics == null || lyrics == LYRICS_NOT_FOUND) {
                 emptyList()
             } else if (lyrics.startsWith("[")) {
-                val parsedLines = parseLyrics(lyrics)
-
-                parsedLines
+                parseLyrics(lyrics)
                     .map { entry ->
-                        val newEntry =
-                            LyricsEntry(entry.time, entry.text, entry.words, agent = entry.agent, isBackground = entry.isBackground)
-
-                        scope.launch {
-                            val text = if (romanizeCyrillicByLine) entry.text else lyrics
-                            var value: String? = ""
-
-                            when {
-                                "Japanese" in enabledLanguages && isJapanese(text) && !isChinese(text) -> {
-                                    value =
-                                        romanizeJapanese(entry.text)
-                                }
-
-                                "Korean" in enabledLanguages && isKorean(text) -> {
-                                    value = romanizeKorean(entry.text)
-                                }
-
-                                "Chinese" in enabledLanguages && isChinese(text) -> {
-                                    value = romanizeChinese(entry.text)
-                                }
-
-                                "Hindi" in enabledLanguages && isHindi(text) -> {
-                                    value = romanizeHindi(entry.text)
-                                }
-
-                                "Ukrainian" in enabledLanguages && isUkrainian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Ukrainian")
-                                }
-
-                                "Russian" in enabledLanguages && isRussian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Russian")
-                                }
-
-                                "Serbian" in enabledLanguages && isSerbian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Serbian")
-                                }
-
-                                "Bulgarian" in enabledLanguages && isBulgarian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Bulgarian")
-                                }
-
-                                "Belarusian" in enabledLanguages && isBelarusian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Belarusian")
-                                }
-
-                                "Kyrgyz" in enabledLanguages && isKyrgyz(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Kyrgyz")
-                                }
-
-                                "Macedonian" in enabledLanguages && isMacedonian(text) -> {
-                                    value = romanizeCyrillic(entry.text, "Macedonian")
-                                }
-                            }
-
-                            newEntry.romanizedTextFlow.value = value
-                        }
-
-                        newEntry
+                        LyricsEntry(entry.time, entry.text, entry.words, agent = entry.agent, isBackground = entry.isBackground)
                     }.let {
                         listOf(LyricsEntry.HEAD_LYRICS_ENTRY) + it
                     }
             } else {
                 lyrics.lines().mapIndexed { index, line ->
-                    val newEntry = LyricsEntry(index * 100L, line)
-
-                    scope.launch {
-                        val text = if (romanizeCyrillicByLine) line else lyrics
-                        var value = newEntry.romanizedTextFlow.value
-
-                        when {
-                            "Japanese" in enabledLanguages && isJapanese(text) && !isChinese(text) -> value = romanizeJapanese(line)
-                            "Korean" in enabledLanguages && isKorean(text) -> value = romanizeKorean(line)
-                            "Chinese" in enabledLanguages && isChinese(text) -> value = romanizeChinese(line)
-                            "Hindi" in enabledLanguages && isHindi(text) -> value = romanizeHindi(line)
-                            "Ukrainian" in enabledLanguages && isUkrainian(text) -> value = romanizeCyrillic(line, "Ukrainian")
-                            "Russian" in enabledLanguages && isRussian(text) -> value = romanizeCyrillic(line, "Russian")
-                            "Serbian" in enabledLanguages && isSerbian(text) -> value = romanizeCyrillic(line, "Serbian")
-                            "Bulgarian" in enabledLanguages && isBulgarian(text) -> value = romanizeCyrillic(line, "Bulgarian")
-                            "Belarusian" in enabledLanguages && isBelarusian(text) -> value = romanizeCyrillic(line, "Belarusian")
-                            "Kyrgyz" in enabledLanguages && isKyrgyz(text) -> value = romanizeCyrillic(line, "Kyrgyz")
-                            "Macedonian" in enabledLanguages && isMacedonian(text) -> value = romanizeCyrillic(line, "Macedonian")
-                        }
-
-                        newEntry.romanizedTextFlow.value = value
-                    }
-
-                    newEntry
+                    LyricsEntry(index * 100L, line)
                 }
             }
         }
+
+    LaunchedEffect(lines, enabledLanguages, romanizeCyrillicByLine) {
+        if (lyrics == null || lyrics == LYRICS_NOT_FOUND || lines.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.Default) {
+            lines.forEach { entry ->
+                if (entry === LyricsEntry.HEAD_LYRICS_ENTRY) return@forEach
+                entry.romanizedTextFlow.value =
+                    if (enabledLanguages.isEmpty()) {
+                        null
+                    } else {
+                        LyricsUtils.romanize(
+                            text = lyrics,
+                            line = entry.text,
+                            enabledLanguages = enabledLanguages,
+                            romanizeCyrillicByLine = romanizeCyrillicByLine,
+                        )
+                    }
+            }
+        }
+    }
+
     val isSynced = remember(lyrics) { lyricsTextLooksSynced(lyrics) }
 
     // State for translation status
@@ -385,8 +310,22 @@ fun OriginalLyrics(
     }
 
     // Listen for manual trigger
-    LaunchedEffect(showLyrics, lines.size) {
-        LyricsTranslationHelper.manualTrigger.collect {
+    LaunchedEffect(
+        showLyrics,
+        lines,
+        aiProvider,
+        openRouterApiKey,
+        deeplApiKey,
+        openRouterBaseUrl,
+        openRouterModel,
+        translateLanguage,
+        translateMode,
+        deeplFormality,
+        aiSystemPrompt,
+        currentSong,
+        database,
+    ) {
+        LyricsTranslationHelper.manualTrigger.collectLatest {
             if (showLyrics && lines.isNotEmpty()) {
                 LyricsTranslationHelper.translateLyrics(
                     lyrics = lines,
@@ -410,8 +349,8 @@ fun OriginalLyrics(
     }
 
     // Listen for clear translations trigger
-    LaunchedEffect(Unit) {
-        LyricsTranslationHelper.clearTranslationsTrigger.collect {
+    LaunchedEffect(lines) {
+        LyricsTranslationHelper.clearTranslationsTrigger.collectLatest {
             lines.forEach { it.translatedTextFlow.value = null }
         }
     }

@@ -40,6 +40,9 @@ class NeuralMixAudioProcessor : BaseAudioProcessor() {
     @Volatile
     private var targetHighPassHz: Float = OFF_HP_HZ
 
+    @Volatile
+    private var pendingReset: Boolean = false
+
     private var channelCount = 0
     private var sampleRate = 0
     private var encoding = C.ENCODING_PCM_16BIT
@@ -81,15 +84,13 @@ class NeuralMixAudioProcessor : BaseAudioProcessor() {
     }
 
     /**
-     * Resets filter to full open bypass state.
+     * Resets filter to full open bypass state safely from any thread.
+     * Filter delay states are zeroed on the audio thread in [queueInput] or [onFlush].
      */
     fun resetToBypass() {
         targetLowPassHz = OPEN_LP_HZ
         targetHighPassHz = OFF_HP_HZ
-        currentLowPassHz = OPEN_LP_HZ
-        currentHighPassHz = OFF_HP_HZ
-        lowState.fill(0f)
-        highState.fill(0f)
+        pendingReset = true
     }
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
@@ -107,6 +108,7 @@ class NeuralMixAudioProcessor : BaseAudioProcessor() {
         }
         lowState.fill(0f)
         highState.fill(0f)
+        pendingReset = false
 
         currentLowPassHz = targetLowPassHz
         currentHighPassHz = targetHighPassHz
@@ -121,20 +123,33 @@ class NeuralMixAudioProcessor : BaseAudioProcessor() {
         val remaining = inputBuffer.remaining()
         if (remaining == 0) return
 
-        val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
-        val bytesPerFrame = channelCount * bytesPerSample
-        if (bytesPerFrame == 0) return
-        val frames = remaining / bytesPerFrame
-        val outBuffer = replaceOutputBuffer(frames * bytesPerFrame)
+        if (pendingReset) {
+            pendingReset = false
+            currentLowPassHz = targetLowPassHz
+            currentHighPassHz = targetHighPassHz
+            lowState.fill(0f)
+            highState.fill(0f)
+            if (sampleRate > 0) {
+                recomputeLowPass(currentLowPassHz)
+                recomputeHighPass(currentHighPassHz)
+            }
+        }
 
         // Bypass check: if filters are fully open and targets haven't changed, fast copy
         val isLpOpen = currentLowPassHz >= OPEN_LP_HZ && targetLowPassHz >= OPEN_LP_HZ
         val isHpOff = currentHighPassHz <= OFF_HP_HZ && targetHighPassHz <= OFF_HP_HZ
         if (isLpOpen && isHpOff) {
+            val outBuffer = replaceOutputBuffer(remaining)
             outBuffer.put(inputBuffer)
             outBuffer.flip()
             return
         }
+
+        val bytesPerSample = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val bytesPerFrame = channelCount * bytesPerSample
+        if (bytesPerFrame == 0) return
+        val frames = remaining / bytesPerFrame
+        val outBuffer = replaceOutputBuffer(frames * bytesPerFrame)
 
         var frameOffset = 0
         while (frameOffset < frames) {
@@ -267,13 +282,26 @@ class NeuralMixAudioProcessor : BaseAudioProcessor() {
 
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onFlush() {
+        if (pendingReset) {
+            pendingReset = false
+            currentLowPassHz = targetLowPassHz
+            currentHighPassHz = targetHighPassHz
+            if (sampleRate > 0) {
+                recomputeLowPass(currentLowPassHz)
+                recomputeHighPass(currentHighPassHz)
+            }
+        }
         lowState.fill(0f)
         highState.fill(0f)
     }
 
     override fun onReset() {
+        pendingReset = false
+        targetLowPassHz = OPEN_LP_HZ
+        targetHighPassHz = OFF_HP_HZ
+        currentLowPassHz = OPEN_LP_HZ
+        currentHighPassHz = OFF_HP_HZ
         lowState.fill(0f)
         highState.fill(0f)
-        resetToBypass()
     }
 }

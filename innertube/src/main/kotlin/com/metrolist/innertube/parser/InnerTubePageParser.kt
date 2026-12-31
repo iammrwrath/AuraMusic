@@ -56,6 +56,7 @@ import com.metrolist.innertube.parser.InnerTubeItemParser.thumbnailFromRenderer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import java.util.Locale
 
 internal object InnerTubePageParser {
 

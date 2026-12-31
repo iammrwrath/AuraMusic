@@ -14,6 +14,7 @@ object MusicAlarmScheduler {
         scheduleAll(context, alarms)
     }
 
+    @Synchronized
     fun scheduleAll(context: Context, alarms: List<MusicAlarmEntry>) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
         val knownAlarmIds = (MusicAlarmStore.loadBlocking(context).map { it.id } + alarms.map { it.id }).distinct()

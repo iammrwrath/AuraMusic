@@ -131,9 +131,8 @@ fun exportYouTubePlaylistAsM3U(
                     append("#EXTINF:${songItem.duration},")
                     append("${songItem.artists.joinToString(" - ") { it.name }} - ${songItem.title}")
                     append("\n")
-                    // For M3U, we would typically include a URL, but since we don't have direct URLs,
-                    // we'll use a placeholder that indicates this is a YouTube Music track
-                    append("#YTM:${songItem.id}\n")
+                    // Emit a resolvable URL so standard M3U players and our importer can read it.
+                    append("https://youtube.com/watch?v=${songItem.id}\n")
                 }
             }
 

@@ -176,7 +176,7 @@ object SearchSuggestionPage {
                             ?.let {
                                 Album(
                                     name = it.text,
-                                    id = it.navigationEndpoint?.browseEndpoint?.browseId ?: return null,
+                                    id = it.navigationEndpoint?.browseEndpoint?.browseId ?: return@let null,
                                 )
                             },
                     duration = PageHelper.extractDuration(metadataRuns),

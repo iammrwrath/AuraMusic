@@ -7,6 +7,7 @@ package com.auramusic.music.ui.player
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.view.ViewGroup
 import androidx.annotation.OptIn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -84,7 +86,32 @@ fun AmbientVideoCanvas(
             .build()
     }
 
-    val isOnWifi = remember(context) { isWifiConnected(context) }
+    var isOnWifi by remember(context) { mutableStateOf(isWifiConnected(context)) }
+    DisposableEffect(context) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            return@DisposableEffect onDispose {}
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isOnWifi = isWifiConnected(context)
+            }
+
+            override fun onLost(network: Network) {
+                isOnWifi = isWifiConnected(context)
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                isOnWifi = isWifiConnected(context)
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
+        onDispose {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
     val canStreamVideo = !proceduralOnly && (!wifiOnly || isOnWifi) && mediaId != null
 
     var ambientExoPlayer by remember { mutableStateOf<ExoPlayer?>(null) }
@@ -108,7 +135,7 @@ fun AmbientVideoCanvas(
             .apply {
                 volume = 0f // Muted ambient canvas
                 repeatMode = Player.REPEAT_MODE_ONE
-                playWhenReady = true
+                playWhenReady = latestIsPlaying
             }
 
         val listener = object : Player.Listener {
@@ -173,7 +200,7 @@ fun AmbientVideoCanvas(
 
             player.setMediaSource(mediaSource)
             player.prepare()
-            player.playWhenReady = isPlaying
+            player.playWhenReady = latestIsPlaying
         } else {
             isVideoReady = false
             player.stop()

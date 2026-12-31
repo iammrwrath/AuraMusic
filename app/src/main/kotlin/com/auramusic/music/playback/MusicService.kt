@@ -248,6 +248,7 @@ import com.auramusic.music.utils.reportException
 import com.auramusic.music.widget.MetrolistWidgetManager
 import com.auramusic.music.widget.MusicWidgetReceiver
 import com.auramusic.music.widget.PlaylistWidgetReceiver
+import com.auramusic.music.widget.TurntableWidgetReceiver
 import com.auramusic.music.ui.utils.resize
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -968,9 +969,10 @@ class MusicService :
                     // CRITICAL: Clear caches synchronously to prevent format parsing errors
                     runBlocking(Dispatchers.IO) {
                         try {
+                            // Only evict the streaming cache; the download cache holds user-requested
+                            // offline copies tracked by DownloadManager and must not be wiped here.
                             playerCache.removeResource(mediaId)
-                            downloadCache.removeResource(mediaId)
-                            Timber.tag(TAG).d("Cleared player and download cache for $mediaId")
+                            Timber.tag(TAG).d("Cleared player cache for $mediaId")
                         } catch (e: Exception) {
                             Timber.tag(TAG).e(e, "Failed to clear cache for $mediaId")
                         }
@@ -1494,7 +1496,7 @@ class MusicService :
                         // player.shuffleModeEnabled = playerState.shuffleModeEnabled
                         playerVolume.value = playerState.volume
 
-                        if (playerState.currentMediaItemIndex < player.mediaItemCount) {
+                        if (playerState.currentMediaItemIndex in 0 until player.mediaItemCount) {
                             player.seekTo(playerState.currentMediaItemIndex, playerState.currentPosition)
                         }
                     }
@@ -2531,15 +2533,17 @@ class MusicService :
     }
 
     fun addToTargetPlaylist() {
+        // Player state must be read on the player's application (main) thread.
+        val metadata = currentMediaMetadata.value ?: player.currentMetadata
+        val playerDurationMs = player.duration
         scope.launch(Dispatchers.IO) {
             val song = currentSong.first()
-            val metadata = currentMediaMetadata.value ?: player.currentMetadata
             if (song == null && metadata == null) return@launch
 
             val songId = song?.id ?: metadata?.id ?: return@launch
 
             if (metadata != null) {
-                val duration = (player.duration.takeIf { it > 0 } ?: -1L).div(1000).toInt()
+                val duration = (playerDurationMs.takeIf { it > 0 } ?: -1L).div(1000).toInt()
                 val effectiveMetadata = if (metadata.duration <= 0 && duration > 0) metadata.copy(duration = duration) else metadata
                 database.withTransaction {
                     insert(effectiveMetadata)
@@ -4716,9 +4720,11 @@ class MusicService :
         }
 
         val currentMetadata = player.currentMediaItem?.metadata
-        if (currentMetadata?.isEpisode == true && player.currentPosition > 0) {
+        // Read the position on the player's thread; ExoPlayer rejects access from IO threads.
+        val episodePosition = player.currentPosition
+        if (currentMetadata?.isEpisode == true && episodePosition > 0) {
             runBlocking(Dispatchers.IO) {
-                database.updatePlaybackPosition(currentMetadata.id, player.currentPosition)
+                database.updatePlaybackPosition(currentMetadata.id, episodePosition)
             }
         }
 
@@ -4900,7 +4906,8 @@ class MusicService :
             }
 
             MusicWidgetReceiver.ACTION_UPDATE_WIDGET,
-            PlaylistWidgetReceiver.ACTION_UPDATE_WIDGET -> {
+            PlaylistWidgetReceiver.ACTION_UPDATE_WIDGET,
+            TurntableWidgetReceiver.ACTION_UPDATE_TURNTABLE_WIDGET -> {
                 updateWidgetUI(player.isPlaying)
             }
 
@@ -5210,7 +5217,7 @@ class MusicService :
                     if (player.isPlaying) {
                         updateWidgetUI(true)
                     }
-                    delay(200)
+                    delay(WIDGET_UPDATE_INTERVAL_MS)
                 }
             }
     }
@@ -5480,8 +5487,8 @@ class MusicService :
     }
 
     private fun performCrossfadeSwap(isManual: Boolean = false) {
-        isCrossfading = true
         val nextPlayer = secondaryPlayer ?: return
+        isCrossfading = true
         val currentPlayer = player
 
         fadingPlayer = currentPlayer
@@ -5888,6 +5895,7 @@ class MusicService :
         private const val MIN_GAIN_MB = -1500 // Minimum gain in millibels (-15 dB)
 
         private const val TAG = "MusicService"
+        private const val WIDGET_UPDATE_INTERVAL_MS = 1_000L
 
         @Volatile
         var isRunning = false

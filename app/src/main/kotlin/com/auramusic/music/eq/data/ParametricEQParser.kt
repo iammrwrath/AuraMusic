@@ -2,6 +2,7 @@ package com.auramusic.music.eq.data
 
 import timber.log.Timber
 import java.io.File
+import java.util.Locale
 
 /**
  * Parser for AutoEq ParametricEQ.txt files.
@@ -112,12 +113,15 @@ object ParametricEQParser {
 
             // Extract frequency: "Fc 105 Hz"
             val frequency = parseValue(line, "Fc", "Hz") ?: return null
+            if (!frequency.isFinite() || frequency <= 0.0) return null
 
             // Extract gain: "Gain 8.8 dB"
             val gain = parseValue(line, "Gain", "dB") ?: return null
+            if (!gain.isFinite()) return null
 
             // Extract Q factor: "Q 0.70"
             val q = parseValue(line, "Q", null) ?: return null
+            if (!q.isFinite() || q <= 0.0) return null
 
             return ParametricEQBand(
                 filterType = filterType,
@@ -182,7 +186,7 @@ object ParametricEQParser {
                 "Filter ${index + 1}: ON ${band.filterType} " +
                         "Fc ${band.frequency.toInt()} Hz " +
                         "Gain ${band.gain} dB " +
-                        "Q ${String.format("%.2f", band.q)}"
+                        "Q ${String.format(Locale.US, "%.2f", band.q)}"
             )
         }
         return sb.toString()

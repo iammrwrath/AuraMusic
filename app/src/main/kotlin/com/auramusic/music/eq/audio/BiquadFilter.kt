@@ -2,6 +2,7 @@ package com.auramusic.music.eq.audio
 
 import com.auramusic.music.eq.data.FilterType
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -20,10 +21,10 @@ class BiquadFilter(
     private val filterType: FilterType = FilterType.PK
 ) {
     // Filter coefficients
-    private var a0 = 0.0
+    private var a0 = 1.0
     private var a1 = 0.0
     private var a2 = 0.0
-    private var b0 = 0.0
+    private var b0 = 1.0
     private var b1 = 0.0
     private var b2 = 0.0
 
@@ -42,11 +43,51 @@ class BiquadFilter(
         calculateCoefficients()
     }
 
+    private fun setUnityCoefficients() {
+        b0 = 1.0
+        b1 = 0.0
+        b2 = 0.0
+        a0 = 1.0
+        a1 = 0.0
+        a2 = 0.0
+    }
+
+    private fun normalizeCoefficients() {
+        if (!a0.isFinite() || abs(a0) <= 1e-12) {
+            setUnityCoefficients()
+            return
+        }
+        val nb0 = b0 / a0
+        val nb1 = b1 / a0
+        val nb2 = b2 / a0
+        val na1 = a1 / a0
+        val na2 = a2 / a0
+        if (!nb0.isFinite() || !nb1.isFinite() || !nb2.isFinite() || !na1.isFinite() || !na2.isFinite()) {
+            setUnityCoefficients()
+            return
+        }
+        b0 = nb0
+        b1 = nb1
+        b2 = nb2
+        a1 = na1
+        a2 = na2
+        a0 = 1.0
+    }
+
     /**
      * Calculate biquad filter coefficients based on filter type
      * Based on Robert Bristow-Johnson's Audio EQ Cookbook
      */
     private fun calculateCoefficients() {
+        if (
+            sampleRate <= 0 ||
+            !frequency.isFinite() || frequency <= 0.0 || frequency >= sampleRate / 2.0 ||
+            !q.isFinite() || q <= 0.0 ||
+            !gain.isFinite()
+        ) {
+            setUnityCoefficients()
+            return
+        }
         when (filterType) {
             FilterType.PK -> calculatePeakingCoefficients()
             FilterType.LSC -> calculateLowShelfCoefficients()
@@ -77,13 +118,7 @@ class BiquadFilter(
         a1 = -2.0 * cosOmega
         a2 = 1.0 - alpha / A
 
-        // Normalize coefficients
-        b0 /= a0
-        b1 /= a0
-        b2 /= a0
-        a1 /= a0
-        a2 /= a0
-        a0 = 1.0
+        normalizeCoefficients()
     }
 
     /**
@@ -111,13 +146,7 @@ class BiquadFilter(
         a1 = -2.0 * (aMinusOne + aPlusOne * cosOmega)
         a2 = aPlusOne + aMinusOne * cosOmega - twoSqrtAAlpha
 
-        // Normalize coefficients
-        b0 /= a0
-        b1 /= a0
-        b2 /= a0
-        a1 /= a0
-        a2 /= a0
-        a0 = 1.0
+        normalizeCoefficients()
     }
 
     /**
@@ -145,13 +174,7 @@ class BiquadFilter(
         a1 = 2.0 * (aMinusOne - aPlusOne * cosOmega)
         a2 = aPlusOne - aMinusOne * cosOmega - twoSqrtAAlpha
 
-        // Normalize coefficients
-        b0 /= a0
-        b1 /= a0
-        b2 /= a0
-        a1 /= a0
-        a2 /= a0
-        a0 = 1.0
+        normalizeCoefficients()
     }
 
     /**

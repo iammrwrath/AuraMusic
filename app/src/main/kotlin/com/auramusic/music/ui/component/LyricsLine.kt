@@ -346,7 +346,7 @@ private fun WordLevelLyrics(
     
     var smoothPosition by remember { mutableLongStateOf(currentPositionState + lyricsOffset) }
     
-    LaunchedEffect(isActiveLine) {
+    LaunchedEffect(isActiveLine, lyricsOffset) {
         if (isActiveLine) {
             var lastPlayerPos = playerConnection.player.currentPosition
             var lastUpdateTime = System.currentTimeMillis()
@@ -365,7 +365,7 @@ private fun WordLevelLyrics(
         }
     }
     
-    LaunchedEffect(isActiveLine, currentPositionState) {
+    LaunchedEffect(isActiveLine, currentPositionState, lyricsOffset) {
         if (!isActiveLine) {
             smoothPosition = currentPositionState + lyricsOffset
         }

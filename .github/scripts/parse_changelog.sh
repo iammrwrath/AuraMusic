@@ -35,7 +35,7 @@ fi
 
 VERSION="${VERSION#v}"
 
-if ! grep -q "^---v${VERSION}$" "$CHANGELOG_FILE"; then
+if ! grep -Fxq -- "---v${VERSION}" "$CHANGELOG_FILE"; then
     echo "Error: version '$VERSION' not found in '$CHANGELOG_FILE'" >&2
     exit 1
 fi

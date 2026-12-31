@@ -9,6 +9,7 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.auramusic.music.MainActivity
 import com.auramusic.music.playback.MusicService
 import dagger.hilt.android.AndroidEntryPoint
@@ -53,7 +54,7 @@ class PlaylistWidgetReceiver : AppWidgetProvider() {
                     putExtra(EXTRA_TARGET_TITLE, intent.getStringExtra(EXTRA_TARGET_TITLE))
                 }
                 try {
-                    context.startService(serviceIntent)
+                    ContextCompat.startForegroundService(context, serviceIntent)
                 } catch (e: Exception) {
                     Timber.tag(TAG).w(e, "Failed to start playlist widget target")
                     openTargetInApp(context, intent)
@@ -124,7 +125,11 @@ class PlaylistWidgetReceiver : AppWidgetProvider() {
                 source.getStringExtra(EXTRA_TARGET_ID),
             )
         }
-        context.startActivity(activityIntent)
+        runCatching {
+            context.startActivity(activityIntent)
+        }.onFailure { e ->
+            Timber.tag(TAG).w(e, "Failed to open playlist widget target in app")
+        }
     }
 
     companion object {
