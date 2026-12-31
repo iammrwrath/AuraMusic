@@ -350,7 +350,9 @@ object DesktopAudioPlayer {
         if (index in current.indices) {
             current.removeAt(index)
             _queue.value = current
-            if (_queueIndex.value >= current.size) {
+            if (index < _queueIndex.value) {
+                _queueIndex.value -= 1
+            } else if (_queueIndex.value >= current.size) {
                 _queueIndex.value = (current.size - 1).coerceAtLeast(0)
             }
         }

@@ -4,6 +4,7 @@ import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.innertube.pages.LibraryPage
 import com.metrolist.innertube.pages.PlaylistPage
+import kotlinx.coroutines.CancellationException
 
 object YouTubeUrlParser {
     sealed class ParsedUrl {
@@ -50,7 +51,7 @@ fun sha1(str: String): String =
 
 @JvmName("completedPlaylist")
 suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> =
-    runCatching {
+    try {
         val page = getOrThrow()
         val songs = page.songs.toMutableList()
         var continuation = page.songsContinuation
@@ -60,15 +61,21 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> =
             songs += continuationPage.songs
             continuation = continuationPage.continuation
         }
-        page.copy(
-            songs = songs.distinctBy { it.setVideoId ?: it.id },
-            songsContinuation = null,
+        Result.success(
+            page.copy(
+                songs = songs.distinctBy { it.setVideoId ?: it.id },
+                songsContinuation = null,
+            ),
         )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
 @JvmName("completedLibrary")
 suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> =
-    runCatching {
+    try {
         val page = getOrThrow()
         val items = page.items.toMutableList()
         var continuation = page.continuation
@@ -78,18 +85,30 @@ suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> =
             items += continuationPage.items
             continuation = continuationPage.continuation
         }
-        page.copy(
-            items = items,
-            continuation = null,
+        Result.success(
+            page.copy(
+                items = items,
+                continuation = null,
+            ),
         )
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
     }
 
 internal fun parseTime(time: String?): Int? {
     if (time.isNullOrBlank()) return null
-    val parts = time.trim().split(":").mapNotNull { it.toIntOrNull() }
+    val rawParts = time.trim().split(Regex("[:.,]"))
+    if (rawParts.size !in 2..3) return null
+    val parts = rawParts.map { token ->
+        val parsed = token.toIntOrNull() ?: return null
+        if (parsed < 0) return null
+        parsed
+    }
     return when (parts.size) {
-        2 -> parts[0] * 60 + parts[1]
-        3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+        2 -> if (parts[1] < 60) parts[0] * 60 + parts[1] else null
+        3 -> if (parts[1] < 60 && parts[2] < 60) parts[0] * 3600 + parts[1] * 60 + parts[2] else null
         else -> null
     }
 }

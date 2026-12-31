@@ -18,23 +18,24 @@ import kotlin.math.pow
 @SuppressWarnings("Deprecated")
 class CustomEqualizerAudioProcessor : AudioProcessor {
 
+    private data class FilterState(
+        val enabled: Boolean = false,
+        val preampGain: Double = 1.0,
+        val filters: List<BiquadFilter> = emptyList(),
+    )
+
     private var sampleRate = 0
     private var channelCount = 0
     private var encoding = C.ENCODING_INVALID
     private var isActive = false
-    @Volatile
-    private var equalizerEnabled = false
 
     private var buffer: ByteBuffer = EMPTY_BUFFER
     private var outputBuffer: ByteBuffer = EMPTY_BUFFER
     private var inputEnded = false
 
     @Volatile
-    private var filters: List<BiquadFilter> = emptyList()
-
-    @Volatile
-    private var preampGain: Double = 1.0  // Linear preamp gain multiplier
-    private var pendingProfile: ParametricEQ? = null
+    private var filterState: FilterState = FilterState()
+    private var activeProfile: ParametricEQ? = null
 
     companion object {
         private const val TAG = "CustomEqualizerAudioProcessor"
@@ -46,22 +47,23 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
      */
     @Synchronized
     fun applyProfile(parametricEQ: ParametricEQ) {
-        if (sampleRate == 0) {
-            // Audio processor not configured yet, store as pending
+        activeProfile = parametricEQ
+        if (sampleRate <= 0 || channelCount !in 1..2) {
             Timber.tag(TAG)
-                .d("Audio processor not configured yet. Storing profile as pending with ${parametricEQ.bands.size} bands")
-            pendingProfile = parametricEQ
+                .d("Audio processor not configured yet. Storing profile with ${parametricEQ.bands.size} bands")
             return
         }
 
-        // Convert preamp from dB to linear gain
-        preampGain = 10.0.pow(parametricEQ.preamp / 20.0)
-
-        createFilters(parametricEQ.bands)
-        equalizerEnabled = true
+        val newPreampGain = 10.0.pow(parametricEQ.preamp / 20.0)
+        val newFilters = buildFilters(parametricEQ.bands, sampleRate)
+        filterState = FilterState(
+            enabled = true,
+            preampGain = newPreampGain,
+            filters = newFilters,
+        )
 
         Timber.tag(TAG)
-            .d("Applied EQ profile with ${filters.size} bands and ${parametricEQ.preamp} dB preamp")
+            .d("Applied EQ profile with ${newFilters.size} bands and ${parametricEQ.preamp} dB preamp")
     }
 
     /**
@@ -69,35 +71,38 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
      */
     @Synchronized
     fun disable() {
-        equalizerEnabled = false
-        filters = emptyList()
-        preampGain = 1.0
-        pendingProfile = null
+        activeProfile = null
+        filterState = FilterState()
         Timber.tag(TAG).d("Equalizer disabled")
     }
 
     /**
      * Check if equalizer is enabled
      */
-    fun isEnabled(): Boolean = equalizerEnabled
+    fun isEnabled(): Boolean = filterState.enabled
 
     /**
      * Create biquad filters from ParametricEQ bands
      * Only creates filters for enabled bands below Nyquist frequency
      * Supports PK (peaking), LSC (low-shelf), and HSC (high-shelf) filter types
      */
-    private fun createFilters(bands: List<ParametricEQBand>) {
-        if (sampleRate == 0) {
+    private fun buildFilters(bands: List<ParametricEQBand>, targetSampleRate: Int): List<BiquadFilter> {
+        if (targetSampleRate <= 0) {
             Timber.tag(TAG).w("Cannot create filters: sample rate not set")
-            return
+            return emptyList()
         }
 
-        // Filter out disabled bands and frequencies above Nyquist limit
-        filters = bands
-            .filter { it.enabled && it.frequency < sampleRate / 2.0 }
+        // Filter out disabled bands, invalid parameters, and frequencies above Nyquist limit
+        val created = bands
+            .filter {
+                it.enabled &&
+                    it.frequency > 0.0 &&
+                    it.frequency < targetSampleRate / 2.0 &&
+                    it.q > 0.0
+            }
             .map { band ->
                 BiquadFilter(
-                    sampleRate = sampleRate,
+                    sampleRate = targetSampleRate,
                     frequency = band.frequency,
                     gain = band.gain,
                     q = band.q,
@@ -106,10 +111,13 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
             }
 
         Timber.tag(TAG)
-            .d("Created ${filters.size} biquad filters from ${bands.size} bands (PK/LSC/HSC)")
+            .d("Created ${created.size} biquad filters from ${bands.size} bands (PK/LSC/HSC)")
+        return created
     }
 
+    @Synchronized
     override fun configure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        val previousSampleRate = sampleRate
         sampleRate = inputAudioFormat.sampleRate
         channelCount = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
@@ -117,20 +125,28 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         Timber.tag(TAG)
             .d("Configured: sampleRate=$sampleRate, channels=$channelCount, encoding=$encoding")
 
-        // Only support 16-bit PCM stereo/mono with a valid sample rate; bypass cleanly otherwise
-        if (encoding != C.ENCODING_PCM_16BIT || channelCount > 2 || sampleRate <= 0) {
+        // Support 16-bit and 32-bit float PCM mono/stereo with a valid sample rate; bypass cleanly otherwise
+        if (
+            (encoding != C.ENCODING_PCM_16BIT && encoding != C.ENCODING_PCM_FLOAT) ||
+            channelCount !in 1..2 ||
+            sampleRate <= 0
+        ) {
             isActive = false
             return AudioProcessor.AudioFormat.NOT_SET
         }
 
-        // Apply pending profile if one exists
-        pendingProfile?.let { profile ->
-            preampGain = 10.0.pow(profile.preamp / 20.0)
-            createFilters(profile.bands)
-            equalizerEnabled = true
-            pendingProfile = null
+        // Recalculate filters whenever sampleRate changes or after reset() using retained activeProfile
+        val profile = activeProfile
+        if (profile != null && (previousSampleRate != sampleRate || !filterState.enabled)) {
+            val newPreampGain = 10.0.pow(profile.preamp / 20.0)
+            val newFilters = buildFilters(profile.bands, sampleRate)
+            filterState = FilterState(
+                enabled = true,
+                preampGain = newPreampGain,
+                filters = newFilters,
+            )
             Timber.tag(TAG)
-                .d("Applied pending profile with ${filters.size} bands and ${profile.preamp} dB preamp")
+                .d("Configured EQ profile for sampleRate=$sampleRate with ${newFilters.size} bands and ${profile.preamp} dB preamp")
         }
 
         isActive = true
@@ -140,20 +156,17 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
     override fun isActive(): Boolean = isActive
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        if (!equalizerEnabled || filters.isEmpty()) {
-            // Passthrough mode - directly use input as output
-            val remaining = inputBuffer.remaining()
-            if (remaining == 0) return
-
-            // Ensure output buffer is large enough
-            val out = replaceOutputBuffer(remaining)
-            out.put(inputBuffer)
-            out.flip()
+        val state = filterState
+        val inputSize = inputBuffer.remaining()
+        if (inputSize == 0) {
             return
         }
 
-        val inputSize = inputBuffer.remaining()
-        if (inputSize == 0) {
+        if (!state.enabled || state.filters.isEmpty()) {
+            // Passthrough mode - directly copy input to output
+            val out = replaceOutputBuffer(inputSize)
+            out.put(inputBuffer)
+            out.flip()
             return
         }
 
@@ -164,9 +177,10 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         // Process audio samples
         when (encoding) {
             C.ENCODING_PCM_16BIT -> {
-                // Ensure the output buffer is ready to receive data
-                // We don't set limit() here because putShort will advance position
-                processAudioBuffer16Bit(inputBuffer, out)
+                processAudioBuffer16Bit(inputBuffer, out, state)
+            }
+            C.ENCODING_PCM_FLOAT -> {
+                processAudioBufferFloat(inputBuffer, out, state)
             }
             else -> {
                 // Unsupported format, passthrough
@@ -175,17 +189,14 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         }
 
         out.flip()
-        // inputBuffer position is already updated by processAudioBuffer16Bit/put
     }
 
     /**
      * Process 16-bit PCM audio through all biquad filters
      */
-    private fun processAudioBuffer16Bit(input: ByteBuffer, output: ByteBuffer) {
-        // Ensure we are reading from the current position
-        // Input is ready to be read from position() to limit()
-        // Output is ready to be written to from position()
-
+    private fun processAudioBuffer16Bit(input: ByteBuffer, output: ByteBuffer, state: FilterState) {
+        val activeFilters = state.filters
+        val activePreamp = state.preampGain
         val sampleCount = input.remaining() / 2 // 2 bytes per 16-bit sample
 
         repeat(sampleCount / channelCount) {
@@ -196,12 +207,12 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
                     var processed = sample
 
                     // Apply all filters in series
-                    for (filter in filters) {
+                    for (filter in activeFilters) {
                         processed = filter.processSample(processed)
                     }
 
                     // Apply preamp gain
-                    processed *= preampGain
+                    processed *= activePreamp
 
                     // Clamp and convert back to 16-bit
                     val outputSample = (processed * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort()
@@ -216,15 +227,15 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
                     var processedRight = rightSample
 
                     // Apply all filters in series
-                    for (filter in filters) {
+                    for (filter in activeFilters) {
                         val (left, right) = filter.processStereo(processedLeft, processedRight)
                         processedLeft = left
                         processedRight = right
                     }
 
                     // Apply preamp gain
-                    processedLeft *= preampGain
-                    processedRight *= preampGain
+                    processedLeft *= activePreamp
+                    processedRight *= activePreamp
 
                     // Clamp and convert back to 16-bit
                     val outputLeft = (processedLeft * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort()
@@ -234,9 +245,49 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
                     output.putShort(outputRight)
                 }
                 else -> {
-                    // Should not happen as configure rejects > 2 channels
+                    // Should not happen as configure rejects channels outside 1..2
                     repeat(channelCount) {
                         output.putShort(input.getShort())
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Process 32-bit float PCM audio through all biquad filters
+     */
+    private fun processAudioBufferFloat(input: ByteBuffer, output: ByteBuffer, state: FilterState) {
+        val activeFilters = state.filters
+        val activePreamp = state.preampGain
+        val sampleCount = input.remaining() / 4 // 4 bytes per 32-bit float sample
+
+        repeat(sampleCount / channelCount) {
+            when (channelCount) {
+                1 -> {
+                    var processed = input.getFloat().toDouble()
+                    for (filter in activeFilters) {
+                        processed = filter.processSample(processed)
+                    }
+                    processed *= activePreamp
+                    output.putFloat(processed.coerceIn(-1.0, 1.0).toFloat())
+                }
+                2 -> {
+                    var processedLeft = input.getFloat().toDouble()
+                    var processedRight = input.getFloat().toDouble()
+                    for (filter in activeFilters) {
+                        val (left, right) = filter.processStereo(processedLeft, processedRight)
+                        processedLeft = left
+                        processedRight = right
+                    }
+                    processedLeft *= activePreamp
+                    processedRight *= activePreamp
+                    output.putFloat(processedLeft.coerceIn(-1.0, 1.0).toFloat())
+                    output.putFloat(processedRight.coerceIn(-1.0, 1.0).toFloat())
+                }
+                else -> {
+                    repeat(channelCount) {
+                        output.putFloat(input.getFloat())
                     }
                 }
             }
@@ -260,9 +311,10 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         inputEnded = false
 
         // Reset filter states
-        filters.forEach { it.reset() }
+        filterState.filters.forEach { it.reset() }
     }
 
+    @Synchronized
     override fun reset() {
         @Suppress("DEPRECATION")
         flush()
@@ -271,7 +323,7 @@ class CustomEqualizerAudioProcessor : AudioProcessor {
         channelCount = 0
         encoding = C.ENCODING_INVALID
         isActive = false
-        filters.forEach { it.reset() }
+        filterState = FilterState()
     }
 
     override fun queueEndOfStream() {

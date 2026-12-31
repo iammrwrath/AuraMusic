@@ -336,7 +336,7 @@ private fun NewMiniPlayer(
                 .padding(horizontal = if (isNothing) 16.dp else 12.dp)
                 .let { baseModifier ->
                     if (swipeThumbnail) {
-                        baseModifier.pointerInput(Unit) {
+                        baseModifier.pointerInput(autoSwipeThreshold, layoutDirection, swipeSensitivity) {
                             detectHorizontalDragGestures(
                                 onDragStart = {
                                     dragStartTime = System.currentTimeMillis()

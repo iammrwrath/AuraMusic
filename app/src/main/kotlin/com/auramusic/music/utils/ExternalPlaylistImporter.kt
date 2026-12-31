@@ -89,6 +89,9 @@ object ExternalPlaylistImporter {
                 name = playlistName.ifBlank { "Imported Playlist" },
                 createdAt = LocalDateTime.now(),
                 lastUpdateTime = LocalDateTime.now(),
+                // Library playlist queries only return bookmarked playlists.
+                bookmarkedAt = LocalDateTime.now(),
+                isEditable = true,
             )
             database.transaction {
                 insert(playlistEntity)

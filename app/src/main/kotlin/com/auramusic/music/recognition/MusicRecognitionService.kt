@@ -191,6 +191,8 @@ object MusicRecognitionService {
                 val bytesRead = audioRecord.read(buffer, 0, bufferSize)
                 if (bytesRead > 0) {
                     outputStream.write(buffer, 0, bytesRead)
+                } else if (bytesRead < 0) {
+                    throw IllegalStateException("AudioRecord read failed: $bytesRead")
                 }
             }
         } finally {

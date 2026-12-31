@@ -344,12 +344,11 @@ class MainActivity : FragmentActivity() {
 
             // Bind to service - if already bound, this is a no-op but ensures we stay connected
             if (!isServiceBound) {
-                bindService(
+                isServiceBound = bindService(
                     Intent(this, MusicService::class.java),
                     serviceConnection,
                     BIND_AUTO_CREATE,
                 )
-                isServiceBound = true
             }
         }
     }

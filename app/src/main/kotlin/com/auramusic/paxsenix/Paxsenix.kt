@@ -271,7 +271,6 @@ object Paxsenix {
         artist: String,
         duration: Int
     ): List<Pair<SearchResult, Double>> {
-        val durationMs = duration * 1000
         val cleanupRegex = Regex("""\s*\(.*?\)|\s*\[.*?\]""")
         
         // Cleaned versions for fuzzy matching
@@ -288,13 +287,14 @@ object Paxsenix {
             val resultTitle = result.displayName
             val resultArtist = result.displayArtist
             
-            result.duration?.let { d ->
-                val diff = abs(d - durationMs)
+            // Both durations are in seconds; skip scoring when the query duration is unknown.
+            result.duration?.takeIf { duration > 0 }?.let { d ->
+                val diff = abs(d - duration)
                 when {
-                    diff <= 2000 -> score += 100 // Excellent match
-                    diff <= 5000 -> score += 50  // Good match
-                    diff <= 10000 -> score += 10 // Acceptable match
-                    else -> score -= 50          // Likely wrong version (Mixed/Edit/etc)
+                    diff <= 2 -> score += 100 // Excellent match
+                    diff <= 5 -> score += 50  // Good match
+                    diff <= 10 -> score += 10 // Acceptable match
+                    else -> score -= 50       // Likely wrong version (Mixed/Edit/etc)
                 }
             }
             

@@ -51,8 +51,12 @@ class AmbientSoundscapeMixer @Inject constructor() {
     @Volatile
     private var targetVolume = 0.28f
 
+    @Volatile
+    private var activeAudioTrack: AudioTrack? = null
+
     private var renderThread: Thread? = null
 
+    @Synchronized
     fun setSoundscape(type: AmbientSoundscapeType) {
         currentType = type
         if (type == AmbientSoundscapeType.OFF) {
@@ -69,14 +73,22 @@ class AmbientSoundscapeMixer @Inject constructor() {
         _state.value = _state.value.copy(volume = clamped)
     }
 
+    @Synchronized
     fun stop() {
         sessionToken.incrementAndGet()
         currentType = AmbientSoundscapeType.OFF
+        val trackToStop = activeAudioTrack
+        runCatching {
+            trackToStop?.pause()
+            trackToStop?.flush()
+            trackToStop?.stop()
+        }
         renderThread?.interrupt()
         renderThread = null
         _state.value = _state.value.copy(type = AmbientSoundscapeType.OFF, isPlaying = false)
     }
 
+    @Synchronized
     private fun ensureStarted() {
         if (renderThread?.isAlive == true && currentType != AmbientSoundscapeType.OFF) return
         val myToken = sessionToken.incrementAndGet()
@@ -137,6 +149,10 @@ class AmbientSoundscapeMixer @Inject constructor() {
         var smoothGain = 0f
 
         try {
+            if (sessionToken.get() != myToken || currentType == AmbientSoundscapeType.OFF) {
+                return
+            }
+            activeAudioTrack = track
             track.play()
             while (sessionToken.get() == myToken && !Thread.currentThread().isInterrupted) {
                 val type = currentType
@@ -206,17 +222,23 @@ class AmbientSoundscapeMixer @Inject constructor() {
                     pcm[i * 2] = (outL * smoothGain * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                     pcm[i * 2 + 1] = (outR * smoothGain * 32767f).toInt().coerceIn(-32768, 32767).toShort()
                 }
-                track.write(pcm, 0, pcm.size)
+                val written = track.write(pcm, 0, pcm.size)
+                if (written < 0) break
             }
         } catch (_: InterruptedException) {
             // Normal stop
         } catch (e: Exception) {
             Timber.tag("AmbientMixer").w(e, "Ambient soundscape loop ended")
         } finally {
+            if (activeAudioTrack === track) {
+                activeAudioTrack = null
+            }
             runCatching {
                 track.pause()
                 track.flush()
                 track.stop()
+            }
+            runCatching {
                 track.release()
             }
             if (sessionToken.get() == myToken) {

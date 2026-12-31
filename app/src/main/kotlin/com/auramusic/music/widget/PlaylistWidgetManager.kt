@@ -214,7 +214,12 @@ class PlaylistWidgetManager @Inject constructor(
                     )
                 }
             },
-            database.mostPlayedSongs(fromTimeStamp = LocalDateTime.of(1970, 1, 1, 0, 0), limit = 50, offset = 0, toTimeStamp = LocalDateTime.now()).map { songs ->
+            database.mostPlayedSongs(
+                fromTimeStamp = LocalDateTime.of(1970, 1, 1, 0, 0),
+                limit = 50,
+                offset = 0,
+                toTimeStamp = LocalDateTime.of(9999, 12, 31, 23, 59, 59),
+            ).map { songs ->
                 songs.map { song ->
                     SongSnapshot(
                         id = song.id,

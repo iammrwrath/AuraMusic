@@ -53,12 +53,17 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.jvm.javaio.toByteReadChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.Proxy
-import java.util.concurrent.atomic.AtomicLong
+import java.util.Locale
 
 object YouTube {
     const val MAX_UPLOAD_SIZE: Long = 300L * 1024L * 1024L
@@ -70,26 +75,28 @@ object YouTube {
         explicitNulls = false
     }
 
-    private val transportGeneration = AtomicLong(1L)
-
-    @Volatile
-    private var currentHttpClient: HttpClient = buildHttpClient(null, null)
-
-    @Volatile
-    private var innerTube: InnerTube = InnerTube(currentHttpClient)
-
     data class ExtractionTransport(
         val generation: Long,
         val httpClient: HttpClient,
         val innerTube: InnerTube,
     )
 
-    fun extractionTransport(): ExtractionTransport =
-        ExtractionTransport(
-            generation = transportGeneration.get(),
-            httpClient = currentHttpClient,
-            innerTube = innerTube,
+    @Volatile
+    private var transport: ExtractionTransport = createInitialTransport()
+
+    private val innerTube: InnerTube
+        get() = transport.innerTube
+
+    private fun createInitialTransport(): ExtractionTransport {
+        val client = buildHttpClient(null, null)
+        return ExtractionTransport(
+            generation = 1L,
+            httpClient = client,
+            innerTube = InnerTube(client),
         )
+    }
+
+    fun extractionTransport(): ExtractionTransport = transport
 
     private fun buildHttpClient(proxy: Proxy?, proxyAuth: String?): HttpClient =
         HttpClient(OkHttp) {
@@ -113,6 +120,9 @@ object YouTube {
                     }
                     if (!proxyAuth.isNullOrBlank()) {
                         proxyAuthenticator { _, response ->
+                            if (response.request.header("Proxy-Authorization") != null) {
+                                return@proxyAuthenticator null
+                            }
                             response.request.newBuilder()
                                 .header("Proxy-Authorization", proxyAuth)
                                 .build()
@@ -122,25 +132,29 @@ object YouTube {
             }
         }
 
+    @Synchronized
     private fun rebuildTransport() {
-        val oldLocale = innerTube.locale
-        val oldCookie = innerTube.cookie
-        val oldVisitor = innerTube.visitorData
-        val oldDataSync = innerTube.dataSyncId
-        val oldAuthUser = innerTube.authUser
-        val oldUseLogin = innerTube.useLoginForBrowse
+        val previous = transport
+        val session = previous.innerTube.sessionSnapshot()
         val newClient = buildHttpClient(proxy, proxyAuth)
         val newTube = InnerTube(newClient).apply {
-            locale = oldLocale
-            cookie = oldCookie
-            visitorData = oldVisitor
-            dataSyncId = oldDataSync
-            authUser = oldAuthUser
-            useLoginForBrowse = oldUseLogin
+            locale = session.locale
+            replaceSession(
+                cookie = session.cookie,
+                visitorData = session.visitorData,
+                dataSyncId = session.dataSyncId,
+                authUser = session.authUser,
+                useLoginForBrowse = session.useLoginForBrowse,
+            )
+            regionOverrideActive = session.regionOverrideActive
         }
-        currentHttpClient = newClient
-        innerTube = newTube
-        transportGeneration.incrementAndGet()
+        transport = ExtractionTransport(
+            generation = previous.generation + 1L,
+            httpClient = newClient,
+            innerTube = newTube,
+        )
+        runCatching { previous.innerTube.close() }
+        runCatching { previous.httpClient.close() }
     }
 
     var locale: YouTubeLocale
@@ -167,32 +181,52 @@ object YouTube {
         get() = innerTube.useLoginForBrowse
         set(value) { innerTube.useLoginForBrowse = value }
 
+    @Volatile
     var proxy: Proxy? = null
         set(value) {
-            if (field != value) {
-                field = value
-                rebuildTransport()
+            synchronized(this) {
+                if (field != value) {
+                    field = value
+                    rebuildTransport()
+                }
             }
         }
 
+    @Volatile
     var proxyAuth: String? = null
         set(value) {
-            if (field != value) {
-                field = value
-                rebuildTransport()
+            synchronized(this) {
+                if (field != value) {
+                    field = value
+                    if (proxy != null) {
+                        rebuildTransport()
+                    }
+                }
             }
+        }
+
+    private suspend inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
 
     private suspend fun HttpResponse.asJsonObject(): JsonObject {
         val body = bodyAsText()
+        if (!status.isSuccess()) {
+            throw IllegalStateException("HTTP ${status.value}: ${body.take(200)}")
+        }
         return json.parseToJsonElement(body).jsonObject
     }
 
-    suspend fun visitorData(): Result<String> = runCatching {
+    suspend fun visitorData(): Result<String> = runCatchingCancellable {
         innerTube.fetchFreshVisitorData() ?: error("Unable to fetch visitorData")
     }
 
-    suspend fun home(continuation: String? = null, params: String? = null): Result<HomePage> = runCatching {
+    suspend fun home(continuation: String? = null, params: String? = null): Result<HomePage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = if (continuation == null) "FEmusic_home" else null,
@@ -203,7 +237,7 @@ object YouTube {
         InnerTubePageParser.parseHomePage(response)
     }
 
-    suspend fun explore(): Result<ExplorePage> = runCatching {
+    suspend fun explore(): Result<ExplorePage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_explore",
@@ -212,7 +246,7 @@ object YouTube {
         InnerTubePageParser.parseExplorePage(response)
     }
 
-    suspend fun newReleaseAlbums(): Result<List<AlbumItem>> = runCatching {
+    suspend fun newReleaseAlbums(): Result<List<AlbumItem>> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_new_releases_albums",
@@ -221,7 +255,7 @@ object YouTube {
         InnerTubePageParser.parseLibraryPage(response).items.filterIsInstance<AlbumItem>()
     }
 
-    suspend fun moodAndGenres(): Result<List<MoodAndGenres>> = runCatching {
+    suspend fun moodAndGenres(): Result<List<MoodAndGenres>> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_moods_and_genres",
@@ -230,7 +264,7 @@ object YouTube {
         InnerTubePageParser.parseMoodAndGenres(response)
     }
 
-    suspend fun getChartsPage(continuation: String? = null): Result<ChartsPage> = runCatching {
+    suspend fun getChartsPage(continuation: String? = null): Result<ChartsPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = if (continuation == null) "FEmusic_charts" else null,
@@ -240,7 +274,7 @@ object YouTube {
         InnerTubePageParser.parseChartsPage(response)
     }
 
-    suspend fun browse(browseId: String, params: String?): Result<BrowseResult> = runCatching {
+    suspend fun browse(browseId: String, params: String?): Result<BrowseResult> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = browseId,
@@ -250,7 +284,7 @@ object YouTube {
         InnerTubePageParser.parseBrowseResult(response)
     }
 
-    suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
+    suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatchingCancellable {
         val response = innerTube.search(
             client = YouTubeClient.WEB_REMIX,
             query = query,
@@ -258,7 +292,7 @@ object YouTube {
         InnerTubePageParser.parseSearchSummary(response)
     }
 
-    suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatching {
+    suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatchingCancellable {
         val response = innerTube.search(
             client = YouTubeClient.WEB_REMIX,
             query = query,
@@ -267,7 +301,7 @@ object YouTube {
         InnerTubePageParser.parseSearchResult(response)
     }
 
-    suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {
+    suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatchingCancellable {
         val response = innerTube.search(
             client = YouTubeClient.WEB_REMIX,
             continuation = continuation,
@@ -275,7 +309,7 @@ object YouTube {
         InnerTubePageParser.parseSearchResult(response)
     }
 
-    suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
+    suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatchingCancellable {
         val response = innerTube.getSearchSuggestions(
             client = YouTubeClient.WEB_REMIX,
             input = query,
@@ -283,7 +317,7 @@ object YouTube {
         InnerTubePageParser.parseSearchSuggestions(response)
     }
 
-    suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> = runCatching {
+    suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = browseId,
@@ -298,7 +332,7 @@ object YouTube {
         }
     }
 
-    suspend fun albumSongs(playlistId: String, album: AlbumItem? = null): Result<List<SongItem>> = runCatching {
+    suspend fun albumSongs(playlistId: String, album: AlbumItem? = null): Result<List<SongItem>> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = if (playlistId.startsWith("VL")) playlistId else "VL$playlistId",
@@ -315,7 +349,7 @@ object YouTube {
         }
     }
 
-    suspend fun artist(browseId: String): Result<ArtistPage> = runCatching {
+    suspend fun artist(browseId: String): Result<ArtistPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = browseId,
@@ -324,7 +358,7 @@ object YouTube {
         InnerTubePageParser.parseArtistPage(browseId, response)
     }
 
-    suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> = runCatching {
+    suspend fun artistItems(endpoint: BrowseEndpoint): Result<ArtistItemsPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = endpoint.browseId,
@@ -334,7 +368,7 @@ object YouTube {
         InnerTubePageParser.parseArtistItemsPage(response)
     }
 
-    suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatching {
+    suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             continuation = continuation,
@@ -343,7 +377,7 @@ object YouTube {
         InnerTubePageParser.parseArtistItemsContinuation(response)
     }
 
-    suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatching {
+    suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatchingCancellable {
         val browseId = if (playlistId.startsWith("VL") || playlistId.startsWith("FE") || playlistId.startsWith("MPSP")) {
             playlistId
         } else {
@@ -357,7 +391,7 @@ object YouTube {
         InnerTubePageParser.parsePlaylistPage(playlistId, response)
     }
 
-    suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> = runCatching {
+    suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             continuation = continuation,
@@ -366,7 +400,7 @@ object YouTube {
         InnerTubePageParser.parsePlaylistContinuation(response)
     }
 
-    suspend fun podcast(podcastId: String): Result<PodcastPage> = runCatching {
+    suspend fun podcast(podcastId: String): Result<PodcastPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = podcastId,
@@ -375,7 +409,7 @@ object YouTube {
         InnerTubePageParser.parsePodcastPage(podcastId, response)
     }
 
-    suspend fun savedPodcastShows(): Result<List<PodcastItem>> = runCatching {
+    suspend fun savedPodcastShows(): Result<List<PodcastItem>> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_library_non_music_audio_list",
@@ -384,7 +418,7 @@ object YouTube {
         InnerTubePageParser.parseLibraryPage(response).items.filterIsInstance<PodcastItem>()
     }
 
-    suspend fun libraryPodcastChannels(): Result<LibraryPage> = runCatching {
+    suspend fun libraryPodcastChannels(): Result<LibraryPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_library_non_music_audio_channels_list",
@@ -393,19 +427,19 @@ object YouTube {
         InnerTubePageParser.parseLibraryPage(response)
     }
 
-    suspend fun episodesForLater(): Result<List<SongItem>> = runCatching {
+    suspend fun episodesForLater(): Result<List<SongItem>> = runCatchingCancellable {
         playlist("VLSE").getOrThrow().songs
     }
 
-    suspend fun newEpisodes(): Result<List<SongItem>> = runCatching {
+    suspend fun newEpisodes(): Result<List<SongItem>> = runCatchingCancellable {
         playlist("VLRDPN").getOrThrow().songs
     }
 
-    suspend fun newEpisodesPlaylistInfo(): Result<PlaylistItem> = runCatching {
+    suspend fun newEpisodesPlaylistInfo(): Result<PlaylistItem> = runCatchingCancellable {
         playlist("VLRDPN").getOrThrow().playlist
     }
 
-    suspend fun library(browseId: String, tabIndex: Int = 0): Result<LibraryPage> = runCatching {
+    suspend fun library(browseId: String, tabIndex: Int = 0): Result<LibraryPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = browseId,
@@ -414,7 +448,7 @@ object YouTube {
         InnerTubePageParser.parseLibraryPage(response, tabIndex)
     }
 
-    suspend fun libraryContinuation(continuation: String): Result<LibraryContinuationPage> = runCatching {
+    suspend fun libraryContinuation(continuation: String): Result<LibraryContinuationPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             continuation = continuation,
@@ -423,7 +457,7 @@ object YouTube {
         InnerTubePageParser.parseLibraryContinuation(response)
     }
 
-    suspend fun musicHistory(): Result<HistoryPage> = runCatching {
+    suspend fun musicHistory(): Result<HistoryPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = "FEmusic_history",
@@ -432,7 +466,7 @@ object YouTube {
         InnerTubePageParser.parseHistoryPage(response)
     }
 
-    suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult> = runCatching {
+    suspend fun next(endpoint: WatchEndpoint, continuation: String? = null): Result<NextResult> = runCatchingCancellable {
         val response = innerTube.next(
             client = YouTubeClient.WEB_REMIX,
             videoId = endpoint.videoId,
@@ -445,7 +479,7 @@ object YouTube {
         InnerTubePageParser.parseNextResult(endpoint, response)
     }
 
-    suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> = runCatching {
+    suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = endpoint.browseId,
@@ -455,7 +489,7 @@ object YouTube {
         InnerTubePageParser.parseRelatedPage(response)
     }
 
-    suspend fun queue(videoIds: List<String>? = null, playlistId: String? = null): Result<List<SongItem>> = runCatching {
+    suspend fun queue(videoIds: List<String>? = null, playlistId: String? = null): Result<List<SongItem>> = runCatchingCancellable {
         val response = innerTube.getQueue(
             client = YouTubeClient.WEB_REMIX,
             videoIds = videoIds,
@@ -468,7 +502,7 @@ object YouTube {
         }
     }
 
-    suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> = runCatching {
+    suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> = runCatchingCancellable {
         val response = innerTube.browse(
             client = YouTubeClient.WEB_REMIX,
             browseId = endpoint.browseId,
@@ -478,7 +512,7 @@ object YouTube {
         InnerTubePageParser.parseLyrics(response)
     }
 
-    suspend fun transcript(videoId: String): Result<String> = runCatching {
+    suspend fun transcript(videoId: String): Result<String> = runCatchingCancellable {
         val cues = innerTube.transcriptCues(YouTubeClient.WEB_REMIX, videoId)
         if (cues.isEmpty()) error("No transcript available")
         cues.joinToString("\n") { cue ->
@@ -490,7 +524,7 @@ object YouTube {
         }
     }
 
-    suspend fun accountInfo(): Result<AccountInfo> = runCatching {
+    suspend fun accountInfo(): Result<AccountInfo> = runCatchingCancellable {
         val response = innerTube.accountMenu(YouTubeClient.WEB_REMIX).asJsonObject()
         val header = response.path("actions")?.let { it as? kotlinx.serialization.json.JsonArray }
             ?.firstOrNull()?.asObj()
@@ -504,16 +538,16 @@ object YouTube {
         )
     }
 
-    suspend fun accountsList(): Result<List<YouTubeAccount>> = runCatching {
+    suspend fun accountsList(): Result<List<YouTubeAccount>> = runCatchingCancellable {
         val response = innerTube.accountsList(YouTubeClient.WEB_REMIX).asJsonObject()
         InnerTubePageParser.parseAccountsList(response)
     }
 
-    suspend fun getMediaInfo(videoId: String): Result<MediaInfo> = runCatching {
-        val playerJson = runCatching {
+    suspend fun getMediaInfo(videoId: String): Result<MediaInfo> = runCatchingCancellable {
+        val playerJson = runCatchingCancellable {
             innerTube.player(client = YouTubeClient.WEB_REMIX, videoId = videoId).asJsonObject()
         }.getOrNull()
-        val nextJson = runCatching {
+        val nextJson = runCatchingCancellable {
             innerTube.next(client = YouTubeClient.WEB, videoId = videoId).asJsonObject()
         }.getOrNull()
         InnerTubePageParser.parseMediaInfo(videoId, nextJson, playerJson)
@@ -530,14 +564,14 @@ object YouTube {
         }
     }
 
-    suspend fun likeVideo(videoId: String, like: Boolean): Result<Unit> = runCatching {
+    suspend fun likeVideo(videoId: String, like: Boolean): Result<Unit> = runCatchingCancellable {
         val resp =
             if (like) innerTube.likeVideo(YouTubeClient.WEB_REMIX, videoId)
             else innerTube.unlikeVideo(YouTubeClient.WEB_REMIX, videoId)
         resp.requireMutationSuccess("likeVideo")
     }
 
-    suspend fun likePlaylist(playlistId: String, like: Boolean): Result<Unit> = runCatching {
+    suspend fun likePlaylist(playlistId: String, like: Boolean): Result<Unit> = runCatchingCancellable {
         val cleanId = playlistId.removePrefix("VL")
         val resp =
             if (like) innerTube.likePlaylist(YouTubeClient.WEB_REMIX, cleanId)
@@ -545,7 +579,7 @@ object YouTube {
         resp.requireMutationSuccess("likePlaylist")
     }
 
-    suspend fun subscribeChannel(channelId: String, subscribe: Boolean, params: String? = null): Result<Unit> = runCatching {
+    suspend fun subscribeChannel(channelId: String, subscribe: Boolean, params: String? = null): Result<Unit> = runCatchingCancellable {
         val resp =
             if (subscribe) innerTube.subscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
             else innerTube.unsubscribeChannel(YouTubeClient.WEB_REMIX, channelId, params)
@@ -561,7 +595,7 @@ object YouTube {
     suspend fun removeEpisodeFromSavedEpisodes(episodeId: String, setVideoId: String): Result<Unit> =
         removeFromPlaylist("SE", episodeId, setVideoId)
 
-    suspend fun toggleSongLibrary(songId: String, addToLibrary: Boolean): Result<Unit> = runCatching {
+    suspend fun toggleSongLibrary(songId: String, addToLibrary: Boolean): Result<Unit> = runCatchingCancellable {
         val song = queue(listOf(songId)).getOrNull()?.firstOrNull()
         val token = if (addToLibrary) song?.libraryAddToken else song?.libraryRemoveToken
         if (token != null) {
@@ -569,32 +603,32 @@ object YouTube {
         }
     }
 
-    suspend fun feedback(tokens: List<String>): Result<Boolean> = runCatching {
+    suspend fun feedback(tokens: List<String>): Result<Boolean> = runCatchingCancellable {
         val resp = innerTube.feedback(YouTubeClient.WEB_REMIX, tokens)
         resp.status.isSuccess()
     }
 
-    suspend fun createPlaylist(title: String): String? = runCatching {
+    suspend fun createPlaylist(title: String): String? = runCatchingCancellable {
         val resp = innerTube.createPlaylist(YouTubeClient.WEB_REMIX, title).asJsonObject()
         resp.str("playlistId")
     }.getOrNull()
 
-    suspend fun renamePlaylist(playlistId: String, name: String): Result<Unit> = runCatching {
+    suspend fun renamePlaylist(playlistId: String, name: String): Result<Unit> = runCatchingCancellable {
         innerTube.renamePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), name)
             .requireMutationSuccess("renamePlaylist")
     }
 
-    suspend fun deletePlaylist(playlistId: String): Result<Unit> = runCatching {
+    suspend fun deletePlaylist(playlistId: String): Result<Unit> = runCatchingCancellable {
         innerTube.deletePlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"))
             .requireMutationSuccess("deletePlaylist")
     }
 
-    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<Unit> = runCatching {
+    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<Unit> = runCatchingCancellable {
         innerTube.addToPlaylist(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), videoId)
             .requireMutationSuccess("addToPlaylist")
     }
 
-    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String): Result<Unit> = runCatching {
+    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String): Result<Unit> = runCatchingCancellable {
         innerTube.addPlaylistToPlaylist(
             YouTubeClient.WEB_REMIX,
             playlistId.removePrefix("VL"),
@@ -602,17 +636,17 @@ object YouTube {
         ).requireMutationSuccess("addPlaylistToPlaylist")
     }
 
-    suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String): Result<Unit> = runCatching {
+    suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String): Result<Unit> = runCatchingCancellable {
         innerTube.removePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, videoId)
             .requireMutationSuccess("removeFromPlaylist")
     }
 
-    suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?): Result<Unit> = runCatching {
+    suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String?): Result<Unit> = runCatchingCancellable {
         innerTube.movePlaylistSong(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), setVideoId, successorSetVideoId)
             .requireMutationSuccess("moveSongPlaylist")
     }
 
-    suspend fun uploadCustomThumbnailLink(playlistId: String, image: ByteArray): Result<String> = runCatching {
+    suspend fun uploadCustomThumbnailLink(playlistId: String, image: ByteArray): Result<String> = runCatchingCancellable {
         val resp = innerTube.setPlaylistThumbnail(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL"), image).asJsonObject()
         resp.path("newHeader", "musicEditablePlaylistDetailHeaderRenderer", "header", "musicResponsiveHeaderRenderer")
             .asObj()?.bestThumbnail("thumbnail", "musicThumbnailRenderer", "thumbnail")
@@ -620,7 +654,7 @@ object YouTube {
             ?: ""
     }
 
-    suspend fun removeThumbnailPlaylist(playlistId: String): Result<String> = runCatching {
+    suspend fun removeThumbnailPlaylist(playlistId: String): Result<String> = runCatchingCancellable {
         val resp = innerTube.removePlaylistThumbnail(YouTubeClient.WEB_REMIX, playlistId.removePrefix("VL")).asJsonObject()
         resp.path("newHeader", "musicEditablePlaylistDetailHeaderRenderer", "header", "musicResponsiveHeaderRenderer")
             .asObj()?.bestThumbnail("thumbnail", "musicThumbnailRenderer", "thumbnail")
@@ -632,13 +666,13 @@ object YouTube {
         contentLength: Long,
         content: () -> InputStream,
         onProgress: (Float) -> Unit = {},
-    ): Result<Boolean> = runCatching {
+    ): Result<Boolean> = runCatchingCancellable {
         val bytes = content().use { it.readBytes() }
         val resp = innerTube.uploadSong(filename, bytes, onProgress)
         resp.status.isSuccess()
     }
 
-    suspend fun deleteUploadedSong(entityId: String): Result<Boolean> = runCatching {
+    suspend fun deleteUploadedSong(entityId: String): Result<Boolean> = runCatchingCancellable {
         val resp = innerTube.deletePrivatelyOwnedEntity(YouTubeClient.WEB_REMIX, entityId)
         resp.status.isSuccess()
     }
@@ -647,12 +681,12 @@ object YouTube {
         videoId: String,
         cpn: String,
         shouldRegister: () -> Boolean = { true },
-    ): Result<Boolean> = runCatching {
-        if (!shouldRegister()) return@runCatching false
+    ): Result<Boolean> = runCatchingCancellable {
+        if (!shouldRegister()) return@runCatchingCancellable false
         val playerJson = innerTube.player(YouTubeClient.WEB_REMIX, videoId).asJsonObject()
         val playbackUrl = playerJson.path("playbackTracking", "videostatsPlaybackUrl", "baseUrl").asStr()
-            ?: return@runCatching false
-        if (!shouldRegister()) return@runCatching false
+            ?: return@runCatchingCancellable false
+        if (!shouldRegister()) return@runCatchingCancellable false
         val resp = innerTube.registerPlayback(
             client = YouTubeClient.WEB_REMIX,
             url = playbackUrl,

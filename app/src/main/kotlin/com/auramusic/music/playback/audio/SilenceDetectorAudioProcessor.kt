@@ -50,7 +50,7 @@ class SilenceDetectorAudioProcessor(
         channelCount = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
 
-        if (encoding != C.ENCODING_PCM_16BIT) {
+        if (encoding != C.ENCODING_PCM_16BIT && encoding != C.ENCODING_PCM_FLOAT) {
             isActive = false
             return AudioProcessor.AudioFormat.NOT_SET
         }
@@ -80,35 +80,60 @@ class SilenceDetectorAudioProcessor(
     }
 
     private fun detectSilence(inputBuffer: ByteBuffer) {
-        // Ensure predictable endian access for getShort(index).
+        // Ensure predictable endian access for indexed reads.
+        val originalOrder = inputBuffer.order()
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-
-        val frameCount = inputBuffer.remaining() / 2 / channelCount
-        val basePosition = inputBuffer.position()
-
-        repeat(frameCount) { frameIndex ->
-            var framePeak = 0
-            repeat(channelCount) { channelIndex ->
-                val sampleIndex = basePosition + (frameIndex * channelCount + channelIndex) * 2
-                val sampleValue = abs(inputBuffer.getShort(sampleIndex).toInt())
-                if (sampleValue > framePeak) {
-                    framePeak = sampleValue
-                }
-            }
-
-            if (framePeak < silenceThreshold) {
-                consecutiveSilentFrames++
-                val silentDurationUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
-                if (silentDurationUs >= minSilenceDurationUs) {
-                    inSilence = true
-                    if (!notifiedThisSilence) {
-                        notifiedThisSilence = true
-                        onLongSilence()
+        try {
+            val basePosition = inputBuffer.position()
+            when (encoding) {
+                C.ENCODING_PCM_16BIT -> {
+                    val frameCount = inputBuffer.remaining() / 2 / channelCount
+                    repeat(frameCount) { frameIndex ->
+                        var framePeak = 0
+                        repeat(channelCount) { channelIndex ->
+                            val sampleIndex = basePosition + (frameIndex * channelCount + channelIndex) * 2
+                            val sampleValue = abs(inputBuffer.getShort(sampleIndex).toInt())
+                            if (sampleValue > framePeak) {
+                                framePeak = sampleValue
+                            }
+                        }
+                        updateSilenceTracking(framePeak < silenceThreshold)
                     }
                 }
-            } else {
-                clearSilenceState()
+                C.ENCODING_PCM_FLOAT -> {
+                    val floatThreshold = silenceThreshold / 32768.0f
+                    val frameCount = inputBuffer.remaining() / 4 / channelCount
+                    repeat(frameCount) { frameIndex ->
+                        var framePeak = 0f
+                        repeat(channelCount) { channelIndex ->
+                            val sampleIndex = basePosition + (frameIndex * channelCount + channelIndex) * 4
+                            val sampleValue = abs(inputBuffer.getFloat(sampleIndex))
+                            if (sampleValue.isFinite() && sampleValue > framePeak) {
+                                framePeak = sampleValue
+                            }
+                        }
+                        updateSilenceTracking(framePeak < floatThreshold)
+                    }
+                }
             }
+        } finally {
+            inputBuffer.order(originalOrder)
+        }
+    }
+
+    private fun updateSilenceTracking(isSilentFrame: Boolean) {
+        if (isSilentFrame) {
+            consecutiveSilentFrames++
+            val silentDurationUs = (consecutiveSilentFrames * 1_000_000L) / sampleRate
+            if (silentDurationUs >= minSilenceDurationUs) {
+                inSilence = true
+                if (!notifiedThisSilence) {
+                    notifiedThisSilence = true
+                    onLongSilence()
+                }
+            }
+        } else {
+            clearSilenceState()
         }
     }
 

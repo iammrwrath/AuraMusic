@@ -2,6 +2,7 @@ package com.auramusic.music.playback.alarm
 
 import android.content.Context
 import android.os.Build
+import android.os.UserManager
 import com.auramusic.music.constants.AlarmEnabledKey
 import com.auramusic.music.constants.AlarmEntriesKey
 import com.auramusic.music.constants.AlarmHourKey
@@ -72,10 +73,15 @@ object MusicAlarmStore {
 
     suspend fun save(context: Context, entries: List<MusicAlarmEntry>) {
         saveProtected(context, entries)
-        context.safeDataStoreEdit { prefs ->
-            prefs[AlarmEntriesKey] = serialize(entries)
-            prefs[AlarmNextTriggerAtKey] = entries.filter { it.enabled }.minOfOrNull { it.nextTriggerAt.takeIf { time -> time > 0L } ?: Long.MAX_VALUE }
-                ?.takeIf { it != Long.MAX_VALUE } ?: -1L
+        val isUserUnlocked =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.N ||
+                context.getSystemService(UserManager::class.java)?.isUserUnlocked != false
+        if (isUserUnlocked) {
+            context.safeDataStoreEdit { prefs ->
+                prefs[AlarmEntriesKey] = serialize(entries)
+                prefs[AlarmNextTriggerAtKey] = entries.filter { it.enabled }.minOfOrNull { it.nextTriggerAt.takeIf { time -> time > 0L } ?: Long.MAX_VALUE }
+                    ?.takeIf { it != Long.MAX_VALUE } ?: -1L
+            }
         }
     }
 

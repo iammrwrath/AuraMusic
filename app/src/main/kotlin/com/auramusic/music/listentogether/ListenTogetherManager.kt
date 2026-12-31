@@ -421,18 +421,40 @@ class ListenTogetherManager
                                         Timber.tag(TAG).e(e, "Failed to add player listener on role change")
                                     }
                                 }
+                                // A guest promoted mid-session must push its current state to the room.
+                                if (previousRole == RoomRole.GUEST) {
+                                    broadcastCurrentStateAsNewHost(connection)
+                                }
                             }
                         } else if (newRole != RoomRole.HOST && wasHost) {
                             Timber.tag(TAG).d("Role changed from HOST, stopping sync services")
                             stopQueueSyncObservation()
                             stopHeartbeat()
                             stopVolumeSyncObservation()
+                            if (playerListenerRegistered) {
+                                playerConnection?.player?.removeListener(playerListener)
+                                playerListenerRegistered = false
+                            }
                         }
                         updateGuestMuteState()
                     } catch (e: Exception) {
                         Timber.tag(TAG).e(e, "Error in role change handler")
                     }
                 }
+            }
+        }
+
+        private fun broadcastCurrentStateAsNewHost(connection: PlayerConnection) {
+            val player = runCatching { connection.player }.getOrNull() ?: return
+            val metadata = player.currentMetadata ?: return
+            Timber.tag(TAG).d("New host sending current track: ${metadata.title}")
+            sendTrackChangeInternal(metadata)
+            if (player.playWhenReady) {
+                client.sendPlaybackAction(
+                    PlaybackActions.PLAY,
+                    trackId = metadata.id,
+                    position = player.currentPosition,
+                )
             }
         }
 
@@ -637,59 +659,10 @@ class ListenTogetherManager
                 }
 
                 is ListenTogetherEvent.HostChanged -> {
+                    // The client updates the role before emitting this event, so host transitions
+                    // (listener registration, sync services, state broadcast) are handled by the
+                    // role collector in initialize().
                     Timber.tag(TAG).d("Host changed: new host is ${event.newHostName} (${event.newHostId})")
-                    val wasHost = isHost
-                    val nowIsHost = event.newHostId == userId.value
-
-                    if (wasHost && !nowIsHost) {
-                        // Lost host role
-                        Timber.tag(TAG).d("Local user lost host role")
-                        stopQueueSyncObservation()
-                        stopVolumeSyncObservation()
-                        if (playerListenerRegistered) {
-                            playerConnection?.player?.removeListener(playerListener)
-                            playerListenerRegistered = false
-                        }
-                        // Restore guest mute state since we're now a guest
-                        updateGuestMuteState()
-                    } else if (!wasHost && nowIsHost) {
-                        // Gained host role
-                        Timber.tag(TAG).d("Local user gained host role")
-                        updateGuestMuteState() // This will restore mute state since we're now host
-
-                        // Register player listener
-                        val connection = playerConnection
-                        val player = connection?.player
-                        if (player != null && !playerListenerRegistered) {
-                            try {
-                                player.addListener(playerListener)
-                                playerListenerRegistered = true
-                                Timber.tag(TAG).d("Added player listener as new host")
-                            } catch (e: Exception) {
-                                Timber.tag(TAG).e(e, "Failed to add player listener on host transfer")
-                            }
-                        }
-
-                        // Start the queue and volume sync observations now that we're host
-                        startQueueSyncObservation()
-                        startVolumeSyncObservation()
-
-                        // Send current player state to guests
-                        val metadata = player?.currentMetadata
-                        if (metadata != null) {
-                            Timber.tag(TAG).d("New host sending current track: ${metadata.title}")
-                            sendTrackChangeInternal(metadata)
-
-                            if (player.playWhenReady) {
-                                Timber.tag(TAG).d("New host is playing, sending PLAY")
-                                client.sendPlaybackAction(
-                                    PlaybackActions.PLAY,
-                                    trackId = metadata.id,
-                                    position = player.currentPosition,
-                                )
-                            }
-                        }
-                    }
                 }
 
                 is ListenTogetherEvent.ConnectionError -> {
@@ -1332,7 +1305,7 @@ class ListenTogetherManager
                                 val itemsAfter = count - (currentIndex + 1)
                                 if (itemsAfter > 0) {
                                     Timber.tag(TAG).d("Guest: QUEUE_CLEAR removing $itemsAfter items after current")
-                                    player.removeMediaItems(currentIndex + 1, count - (currentIndex + 1))
+                                    player.removeMediaItems(currentIndex + 1, count)
                                 }
                             }
                         }

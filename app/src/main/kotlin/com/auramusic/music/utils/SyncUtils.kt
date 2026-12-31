@@ -21,6 +21,7 @@ import com.auramusic.music.constants.LastFMUseSendLikes
 import com.auramusic.music.constants.LastFullSyncKey
 import com.auramusic.music.constants.SYNC_COOLDOWN
 import com.auramusic.music.db.MusicDatabase
+import com.auramusic.music.db.entities.AlbumEntity
 import com.auramusic.music.db.entities.ArtistEntity
 import com.auramusic.music.db.entities.PlaylistEntity
 import com.auramusic.music.db.entities.PlaylistSongMap
@@ -1687,52 +1688,55 @@ class SyncUtils @Inject constructor(
         updateState { copy(overallStatus = SyncStatus.Syncing, currentOperation = "Clearing synced content") }
 
         try {
+            // Snapshot DAO flows before opening the transaction: collecting Room flows inside
+            // withTransaction deadlocks the invalidation tracker (see executeClearPodcastData).
+            val likedSongs = database.likedSongsByNameAsc().first()
+            val librarySongs = database.songsByNameAsc().first()
+            val likedAlbums = database.albumsLikedByNameAsc().first()
+            val subscribedArtists = database.artistsBookmarkedByNameAsc().first()
+            val savedPlaylists = database.playlistsByNameAsc().first()
+            val uploadedSongs = database.uploadedSongsByNameAsc().first()
+            val uploadedAlbums = database.albumsUploadedByCreateDateAsc().first()
+
+            // Merge per-entity changes so overlapping snapshots don't overwrite each other.
+            val updatedSongs = LinkedHashMap<String, SongEntity>()
+            likedSongs.forEach { updatedSongs[it.song.id] = it.song }
+            librarySongs.forEach { if (it.song.inLibrary != null) updatedSongs.putIfAbsent(it.song.id, it.song) }
+            uploadedSongs.forEach { updatedSongs.putIfAbsent(it.song.id, it.song) }
+            val likedSongIds = likedSongs.mapTo(HashSet()) { it.song.id }
+            val uploadedSongIds = uploadedSongs.mapTo(HashSet()) { it.song.id }
+
+            val updatedAlbums = LinkedHashMap<String, AlbumEntity>()
+            likedAlbums.forEach { updatedAlbums[it.album.id] = it.album }
+            uploadedAlbums.forEach { updatedAlbums.putIfAbsent(it.album.id, it.album) }
+            val likedAlbumIds = likedAlbums.mapTo(HashSet()) { it.album.id }
+            val uploadedAlbumIds = uploadedAlbums.mapTo(HashSet()) { it.album.id }
+
             database.withTransaction {
-                // Clear liked songs
-                val likedSongs = database.likedSongsByNameAsc().first()
-                likedSongs.forEach {
-                    database.update(it.song.copy(liked = false, likedDate = null))
+                updatedSongs.values.forEach { original ->
+                    var song = original
+                    if (song.id in likedSongIds) song = song.copy(liked = false, likedDate = null)
+                    if (song.inLibrary != null) song = song.copy(inLibrary = null)
+                    if (song.id in uploadedSongIds) song = song.copy(isUploaded = false, uploadEntityId = null)
+                    database.update(song)
                 }
 
-                // Clear library songs
-                val librarySongs = database.songsByNameAsc().first()
-                librarySongs.forEach {
-                    if (it.song.inLibrary != null) {
-                        database.update(it.song.copy(inLibrary = null))
-                    }
+                updatedAlbums.values.forEach { original ->
+                    var album = original
+                    if (album.id in likedAlbumIds) album = album.copy(bookmarkedAt = null)
+                    if (album.id in uploadedAlbumIds) album = album.copy(isUploaded = false)
+                    database.update(album)
                 }
 
-                // Clear liked albums
-                val likedAlbums = database.albumsLikedByNameAsc().first()
-                likedAlbums.forEach {
-                    database.update(it.album.copy(bookmarkedAt = null))
-                }
-
-                // Clear subscribed artists
-                val subscribedArtists = database.artistsBookmarkedByNameAsc().first()
                 subscribedArtists.forEach {
                     database.update(it.artist.copy(bookmarkedAt = null))
                 }
 
-                // Delete synced playlists
-                val savedPlaylists = database.playlistsByNameAsc().first()
                 savedPlaylists.forEach {
                     if (it.playlist.browseId != null) {
                         database.clearPlaylist(it.playlist.id)
                         database.delete(it.playlist)
                     }
-                }
-
-                // Clear uploaded songs
-                val uploadedSongs = database.uploadedSongsByNameAsc().first()
-                uploadedSongs.forEach {
-                    database.update(it.song.copy(isUploaded = false, uploadEntityId = null))
-                }
-
-                // Clear uploaded albums
-                val uploadedAlbums = database.albumsUploadedByCreateDateAsc().first()
-                uploadedAlbums.forEach {
-                    database.update(it.album.copy(isUploaded = false))
                 }
             }
 

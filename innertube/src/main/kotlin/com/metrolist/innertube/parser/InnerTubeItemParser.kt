@@ -155,7 +155,7 @@ internal object InnerTubeItemParser {
                         if (libraryAddToken == null) libraryAddToken = defaultToken
                         if (libraryRemoveToken == null) libraryRemoveToken = toggledToken
                     }
-                    "LIBRARY_SAVED", "BOOKMARK" -> {
+                    "LIBRARY_SAVED", "LIBRARY_REMOVE", "BOOKMARK" -> {
                         if (libraryRemoveToken == null) libraryRemoveToken = defaultToken
                         if (libraryAddToken == null) libraryAddToken = toggledToken
                     }

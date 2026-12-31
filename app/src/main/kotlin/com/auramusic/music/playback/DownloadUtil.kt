@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -57,6 +58,10 @@ import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.IOException
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.time.LocalDateTime
 import java.util.concurrent.Executor
 import javax.inject.Inject
@@ -78,7 +83,24 @@ constructor(
     private val songUrlCache = StreamUrlCache()
     private val streamHttpClient =
         OkHttpClient.Builder()
-            .proxy(YouTube.proxy)
+            .proxySelector(
+                object : ProxySelector() {
+                    override fun select(uri: URI?): List<Proxy> {
+                        YouTube.proxy?.let { return listOf(it) }
+                        return ProxySelector.getDefault()?.select(uri) ?: listOf(Proxy.NO_PROXY)
+                    }
+
+                    override fun connectFailed(
+                        uri: URI?,
+                        sa: SocketAddress?,
+                        ioe: IOException?,
+                    ) {
+                        if (YouTube.proxy == null) {
+                            ProxySelector.getDefault()?.connectFailed(uri, sa, ioe)
+                        }
+                    }
+                },
+            )
             .proxyAuthenticator { _, response ->
                 YouTube.proxyAuth?.let { auth ->
                     response.request.newBuilder()
@@ -104,9 +126,22 @@ constructor(
                 ),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
-            val length = if (dataSpec.length >= 0) dataSpec.length else 1
+            val isFullyCached =
+                if (dataSpec.length >= 0L) {
+                    playerCache.isCached(mediaId, dataSpec.position, dataSpec.length)
+                } else {
+                    val contentLength =
+                        ContentMetadata.getContentLength(playerCache.getContentMetadata(mediaId))
+                            .takeIf { it > 0L }
+                            ?: runBlocking(Dispatchers.IO) {
+                                database.formatOnce(mediaId)?.contentLength?.takeIf { it > 0L }
+                            }
+                    contentLength != null &&
+                        contentLength > dataSpec.position &&
+                        playerCache.isCached(mediaId, dataSpec.position, contentLength - dataSpec.position)
+                }
 
-            if (playerCache.isCached(mediaId, dataSpec.position, length)) {
+            if (isFullyCached) {
                 return@Factory dataSpec
             }
 
