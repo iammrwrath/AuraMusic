@@ -182,7 +182,7 @@ private fun DeveloperSocials(
             Icon(painterResource(R.drawable.github), contentDescription = null)
         }
         FilledTonalButton(
-            onClick = { uriHandler.openUri("mailto:iammrwrath@gmail.com?subject=AuraMusic%20Bug%20Report") },
+            onClick = { uriHandler.openUri("https://github.com/iammrwrath/AuraMusic/issues/new") },
             modifier = Modifier.weight(1f).height(48.dp)
         ) {
             Icon(painterResource(R.drawable.share), contentDescription = null)

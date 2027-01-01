@@ -164,7 +164,6 @@ AuraMusic proudly stands on the shoulders of the open-source community. We expre
 
 * **Maintainer**: [@iammrwrath](https://github.com/iammrwrath)
 * **Bug Reports & Feature Requests**: [Open an Issue](https://github.com/iammrwrath/AuraMusic/issues)
-* **Direct Email Contact**: [`iammrwrath@gmail.com`](mailto:iammrwrath@gmail.com?subject=AuraMusic%20Inquiry)
 
 ---
 
