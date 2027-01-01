@@ -170,7 +170,7 @@ private val AURAMUSIC_STATIC_CHANGELOG = listOf(
 
 ### ℹ️ About Screen & Developer Support
 - **Maintainer Focus**: Streamlined the About screen to highlight **@iammrwrath** as the sole Creator & Maintainer.
-- **1-Tap Developer Support**: Added direct buttons for the GitHub profile and developer support email (`iammrwrath@gmail.com`).
+- **1-Tap Developer Support**: Added direct buttons for the GitHub profile and developer support.
 - **Framework Attribution**: Clean attribution cards honoring foundational upstream engines (Metrolist & BitChord).
 - **Cleaned Community Links**: Removed obsolete third-party chat and coffee donation links.
 
