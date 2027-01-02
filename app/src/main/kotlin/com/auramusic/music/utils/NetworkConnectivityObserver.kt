@@ -53,7 +53,11 @@ class NetworkConnectivityObserver(context: Context) {
     }
 
     fun unregister() {
-        connectivityManager.unregisterNetworkCallback(networkCallback)
+        try {
+            connectivityManager.unregisterNetworkCallback(networkCallback)
+        } catch (_: IllegalArgumentException) {
+            // Already unregistered or registration failed
+        }
     }
     
     /**

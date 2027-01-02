@@ -88,6 +88,12 @@ object YouTubeDesktopClient {
             else -> null
         }
         val paramsJson = if (filterParam != null) ",\n                    \"params\": \"$filterParam\"" else ""
+        val escapedQuery = query
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t")
         val bodyPayload = """
             {
                 "context": {
@@ -98,7 +104,7 @@ object YouTubeDesktopClient {
                         "gl": "US"
                     }
                 },
-                "query": "${query.replace("\"", "\\\"")}"$paramsJson
+                "query": "$escapedQuery"$paramsJson
             }
         """.trimIndent()
 
@@ -219,14 +225,10 @@ object YouTubeDesktopClient {
 
             DesktopStorage.saveAccount(account)
             Result.success(account)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            val fallbackAccount = DesktopAccount(
-                name = "Connected Account",
-                cookie = cookie,
-                isLoggedIn = true
-            )
-            DesktopStorage.saveAccount(fallbackAccount)
-            Result.success(fallbackAccount)
+            Result.failure(e)
         }
     }
 

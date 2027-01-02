@@ -167,9 +167,10 @@ fun DesktopPlayerBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val lastError by DesktopAudioPlayer.lastError.collectAsState()
                     Text(
                         text = if (playbackState == DesktopPlaybackState.ERROR) {
-                            DesktopAudioPlayer.lastError.collectAsState().value ?: DesktopStrings.PLAYBACK_ERROR
+                            lastError ?: DesktopStrings.PLAYBACK_ERROR
                         } else {
                             currentTrack?.artist ?: ""
                         },

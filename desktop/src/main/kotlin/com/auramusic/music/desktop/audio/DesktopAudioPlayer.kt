@@ -133,8 +133,12 @@ object DesktopAudioPlayer {
         }
     }
 
+    private var playbackJob: Job? = null
+    private var lyricsJob: Job? = null
+
     fun playTrack(track: DesktopTrack, newQueue: List<DesktopTrack> = listOf(track)) {
-        scope.launch {
+        playbackJob?.cancel()
+        playbackJob = scope.launch {
             _queue.value = newQueue
             val idx = newQueue.indexOfFirst { it.id == track.id }
             _queueIndex.value = if (idx >= 0) idx else 0
@@ -151,15 +155,23 @@ object DesktopAudioPlayer {
         _currentLyrics.value = emptyList()
         crossfadeTriggeredForTrackId = null
         fadeInJob?.cancel()
+        lyricsJob?.cancel()
 
         DesktopStorage.addToHistory(track)
 
         // Fetch lyrics concurrently
         _isLoadingLyrics.value = true
-        scope.launch {
-            val lyrics = DesktopLyricsService.getLyrics(track.title, track.artist, track.durationSeconds)
-            _currentLyrics.value = lyrics
-            _isLoadingLyrics.value = false
+        lyricsJob = scope.launch {
+            try {
+                val lyrics = DesktopLyricsService.getLyrics(track.title, track.artist, track.durationSeconds)
+                if (_currentTrack.value?.id == track.id) {
+                    _currentLyrics.value = lyrics
+                }
+            } finally {
+                if (_currentTrack.value?.id == track.id) {
+                    _isLoadingLyrics.value = false
+                }
+            }
         }
 
         // Fetch streaming URL from YouTube
@@ -287,7 +299,7 @@ object DesktopAudioPlayer {
         val clamped = newVolume.coerceIn(0.0f, 1.0f)
         _volume.value = clamped
         runOnFx {
-            mediaPlayer?.volume = clamped.toDouble()
+            mediaPlayer?.volume = effectiveVolume()
         }
         scope.launch {
             DesktopStorage.updateSettings { it.copy(volume = clamped) }
@@ -399,8 +411,12 @@ object DesktopAudioPlayer {
                 val dur = _durationMs.value
                 val pos = _currentPositionMs.value
                 val trackId = _currentTrack.value?.id
+                val canCrossfadeToNext =
+                    _repeatMode.value != DesktopRepeatMode.ONE &&
+                    (_shuffle.value || _repeatMode.value == DesktopRepeatMode.ALL || _queueIndex.value + 1 < _queue.value.size)
                 if (
                     settings.crossfadeEnabled &&
+                    canCrossfadeToNext &&
                     dur > 0L &&
                     trackId != null &&
                     crossfadeTriggeredForTrackId != trackId &&

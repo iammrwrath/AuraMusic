@@ -176,7 +176,7 @@ object LyricsPlusProvider : LyricsProvider {
         artist: String,
         duration: Int,
         album: String?,
-    ): LyricsPlusResponse? = runCatching {
+    ): LyricsPlusResponse? = try {
         val response = client.get("$url/v2/lyrics/get") {
             parameter("title", title)
             parameter("artist", artist)
@@ -185,7 +185,11 @@ object LyricsPlusProvider : LyricsProvider {
             if (!album.isNullOrBlank()) parameter("album", album)
         }
         if (response.status == HttpStatusCode.OK) response.body<LyricsPlusResponse>() else null
-    }.getOrNull()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     private suspend fun fetchLyrics(
         title: String,

@@ -118,18 +118,20 @@ fun StorageSettings(
     }
     val imageCacheProgress by animateFloatAsState(
         targetValue =
-            (imageCacheSize.toFloat() / (maxImageCacheSize * 1024 * 1024L)).coerceIn(
-                0f,
-                1f,
-            ),
+            if (maxImageCacheSize > 0) {
+                (imageCacheSize.toFloat() / (maxImageCacheSize * 1024 * 1024L)).coerceIn(0f, 1f)
+            } else {
+                0f
+            },
         label = "imageCacheProgress",
     )
     val playerCacheProgress by animateFloatAsState(
         targetValue =
-            (playerCacheSize.toFloat() / (maxSongCacheSize * 1024 * 1024L)).coerceIn(
-                0f,
-                1f,
-            ),
+            if (maxSongCacheSize > 0) {
+                (playerCacheSize.toFloat() / (maxSongCacheSize * 1024 * 1024L)).coerceIn(0f, 1f)
+            } else {
+                0f
+            },
         label = "playerCacheProgress",
     )
 

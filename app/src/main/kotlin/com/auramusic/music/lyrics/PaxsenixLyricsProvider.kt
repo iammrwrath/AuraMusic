@@ -40,6 +40,8 @@ object PaxsenixLyricsProvider : LyricsProvider {
             }
             
             return result
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Exception in getLyrics")
             return Result.failure(e)
@@ -59,9 +61,10 @@ object PaxsenixLyricsProvider : LyricsProvider {
         try {
             Paxsenix.init(context)
             Paxsenix.getAllLyrics(title, artist, duration, album, callback)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Error fetching lyrics from Paxsenix")
-            callback("")
         }
     }
 }

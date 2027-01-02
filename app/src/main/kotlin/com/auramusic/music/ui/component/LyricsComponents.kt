@@ -319,22 +319,30 @@ internal fun LyricsColorPickerDialog(
     
     LaunchedEffect(thumbnailUrl) {
         if (thumbnailUrl != null) {
-            withContext(Dispatchers.IO) {
+            val extractedColors = withContext(Dispatchers.IO) {
                 try {
-                    val res = ImageLoader(context).execute(ImageRequest.Builder(context).data(thumbnailUrl).allowHardware(false).build())
+                    val res = coil3.SingletonImageLoader.get(context).execute(
+                        ImageRequest.Builder(context).data(thumbnailUrl).allowHardware(false).build()
+                    )
                     val bmp = res.image?.toBitmap()
                     if (bmp != null) {
                         val swatches = Palette.from(bmp).generate().swatches.sortedByDescending { it.population }
-                        pal.clear()
-                        pal.addAll(swatches.map { Color(it.rgb) }.filter { 
+                        swatches.map { Color(it.rgb) }.filter {
                             val hsv = FloatArray(3)
                             android.graphics.Color.colorToHSV(it.toArgb(), hsv)
                             hsv[1] > 0.2f
-                        }.take(5))
-                    }
+                        }.take(5)
+                    } else null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to extract palette colors")
+                    null
                 }
+            }
+            if (extractedColors != null) {
+                pal.clear()
+                pal.addAll(extractedColors)
             }
         }
     }

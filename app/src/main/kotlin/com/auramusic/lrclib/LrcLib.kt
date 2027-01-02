@@ -77,14 +77,18 @@ object LrcLib {
         artistName: String? = null,
         albumName: String? = null,
         query: String? = null,
-    ): List<Track> = runCatching {
+    ): List<Track> = try {
         client.get("/api/search") {
             if (query != null) parameter("q", query)
             if (trackName != null) parameter("track_name", trackName)
             if (artistName != null) parameter("artist_name", artistName)
             if (albumName != null) parameter("album_name", albumName)
         }.body<List<Track>>()
-    }.getOrDefault(emptyList())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
 
     private suspend fun queryLyrics(
         artist: String,

@@ -658,10 +658,13 @@ fun <T> ValueAdjuster(
             modifier = Modifier.size(28.dp),
         )
 
+        val currentIndex = values.indexOf(currentValue)
         IconButton(
-            enabled = currentValue != values.first(),
+            enabled = currentIndex > 0,
             onClick = {
-                onValueUpdate(values[values.indexOf(currentValue) - 1])
+                if (currentIndex > 0) {
+                    onValueUpdate(values[currentIndex - 1])
+                }
             },
         ) {
             Icon(

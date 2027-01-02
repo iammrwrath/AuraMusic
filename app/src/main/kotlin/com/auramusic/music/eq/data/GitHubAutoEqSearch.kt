@@ -102,11 +102,15 @@ class GitHubAutoEqSearch(private val context: Context) {
                 }
             }
 
-            entries.clear()
-            entries.addAll(newEntries)
+            synchronized(entries) {
+                entries.clear()
+                entries.addAll(newEntries)
+            }
             isIndexed = true
-            Timber.tag(TAG).d("Indexed ${entries.size} entries from GitHub tree")
+            Timber.tag(TAG).d("Indexed ${newEntries.size} entries from GitHub tree")
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Failed to build index")
             false

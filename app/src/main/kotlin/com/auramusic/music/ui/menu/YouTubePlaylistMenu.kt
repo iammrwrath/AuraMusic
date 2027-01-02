@@ -132,7 +132,7 @@ fun YouTubePlaylistMenu(
                 songs
                     .ifEmpty {
                         YouTube
-                            .playlist(targetPlaylist.id)
+                            .playlist(playlist.id)
                             .completed()
                             .getOrNull()
                             ?.songs
@@ -145,7 +145,7 @@ fun YouTubePlaylistMenu(
             }
             coroutineScope.launch(Dispatchers.IO) {
                 targetPlaylist.playlist.browseId?.let { playlistId ->
-                    YouTube.addPlaylistToPlaylist(playlistId, targetPlaylist.id)
+                    YouTube.addPlaylistToPlaylist(playlistId, playlist.id)
                 }
             }
             allSongs.map { it.id }

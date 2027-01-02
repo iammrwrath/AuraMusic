@@ -590,17 +590,18 @@ internal object InnerTubePageParser {
     fun parseNextResult(endpoint: WatchEndpoint, root: JsonObject): NextResult {
         val contPanel = root.path("continuationContents", "playlistPanelContinuation").asObj()
         val panel = contPanel ?: findFirstObject(root, "playlistPanelRenderer")
-        val items = panel?.arr("contents")?.mapNotNull { el ->
-            val obj = el.asObj() ?: return@mapNotNull null
-            obj.obj("playlistPanelVideoRenderer")?.let { parsePlaylistPanelVideo(it) }
-                ?: obj.obj("playlistPanelVideoWrapperRenderer")?.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")?.let { parsePlaylistPanelVideo(it) }
-        }.orEmpty()
-        val currentIndex = panel?.arr("contents")?.indexOfFirst { el ->
-            val obj = el.asObj()
-            val primary = obj?.obj("playlistPanelVideoRenderer")
-                ?: obj?.obj("playlistPanelVideoWrapperRenderer")?.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")
-            primary?.bool("selected") == true
-        }?.takeIf { it >= 0 }
+        val items = mutableListOf<SongItem>()
+        var currentIndex: Int? = null
+        panel?.arr("contents")?.forEach { el ->
+            val obj = el.asObj() ?: return@forEach
+            val primary = obj.obj("playlistPanelVideoRenderer")
+                ?: obj.obj("playlistPanelVideoWrapperRenderer")?.obj("primaryRenderer")?.obj("playlistPanelVideoRenderer")
+            val parsed = primary?.let { parsePlaylistPanelVideo(it) } ?: return@forEach
+            if (currentIndex == null && primary.bool("selected") == true) {
+                currentIndex = items.size
+            }
+            items.add(parsed)
+        }
 
         val tabs = root.path(
             "contents",

@@ -53,19 +53,24 @@ object DesktopStorage {
         }
     }
 
+    private val saveLock = Any()
+
     suspend fun save() = withContext(Dispatchers.IO) {
-        try {
-            val content = json.encodeToString(DesktopUserData.serializer(), _userData.value)
-            val tempFile = File(dataDir, "user_data.json.tmp")
-            tempFile.writeText(content)
-            if (tempFile.exists()) {
-                if (storageFile.exists()) {
-                    storageFile.delete()
+        synchronized(saveLock) {
+            try {
+                val content = json.encodeToString(DesktopUserData.serializer(), _userData.value)
+                val tempFile = File(dataDir, "user_data.json.tmp")
+                tempFile.writeText(content)
+                if (tempFile.exists()) {
+                    java.nio.file.Files.move(
+                        tempFile.toPath(),
+                        storageFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
                 }
-                tempFile.renameTo(storageFile)
+            } catch (e: Exception) {
+                println("[DesktopStorage] Error saving user data: ${e.message}")
             }
-        } catch (e: Exception) {
-            println("[DesktopStorage] Error saving user data: ${e.message}")
         }
     }
 

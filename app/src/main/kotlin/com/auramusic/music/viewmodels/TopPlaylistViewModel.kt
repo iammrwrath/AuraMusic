@@ -48,7 +48,7 @@ constructor(
                 val now = LocalDateTime.now()
                 database.mostPlayedSongs(
                     fromTimeStamp = period.toLocalDateTime(),
-                    limit = top.toInt(),
+                    limit = top.toIntOrNull()?.coerceAtLeast(1) ?: 50,
                     offset = 0,
                     toTimeStamp = now
                 ).map { songs ->

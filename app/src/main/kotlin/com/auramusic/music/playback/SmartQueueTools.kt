@@ -116,7 +116,7 @@ object SmartQueueTools {
         var added = 0
         var skipped = 0
 
-        database.transaction {
+        database.withTransaction {
             for (songId in songIds.distinct()) {
                 if (existingIds.add(songId)) {
                     insert(

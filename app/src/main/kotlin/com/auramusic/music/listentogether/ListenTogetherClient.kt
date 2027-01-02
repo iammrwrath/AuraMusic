@@ -534,8 +534,9 @@ class ListenTogetherClient
             try {
                 scope.launch {
                     context.safeDataStoreEdit { preferences ->
-                        if (sessionToken != null) {
-                            preferences[ListenTogetherSessionTokenKey] = sessionToken!!
+                        val token = sessionToken
+                        if (token != null) {
+                            preferences[ListenTogetherSessionTokenKey] = token
                             preferences[ListenTogetherRoomCodeKey] = storedRoomCode ?: ""
                             preferences[ListenTogetherUserIdKey] = _userId.value ?: ""
                             preferences[ListenTogetherIsHostKey] = wasHost
@@ -579,6 +580,7 @@ class ListenTogetherClient
         private var backgroundDisconnectJob: Job? = null
 
         // Session info for reconnection
+        @Volatile
         private var sessionToken: String? = null
         private var storedUsername: String? = null
         private var storedRoomCode: String? = null
@@ -592,10 +594,10 @@ class ListenTogetherClient
         private var wakeLock: PowerManager.WakeLock? = null
 
         // Track notification IDs for join requests to dismiss them from both UI and notification actions
-        private val joinRequestNotifications = mutableMapOf<String, Int>()
+        private val joinRequestNotifications = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
         // Track notification IDs for suggestions to dismiss them similarly
-        private val suggestionNotifications = mutableMapOf<String, Int>()
+        private val suggestionNotifications = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
         // Network connectivity monitoring - use lazy to avoid initialization order issues
         private val connectivityObserver: NetworkConnectivityObserver? by lazy {
@@ -854,34 +856,40 @@ class ListenTogetherClient
             }
         }
 
+        private val wakeLockLock = Any()
+
         @Suppress("DEPRECATION")
         private fun acquireWakeLock() {
-            if (wakeLock == null) {
-                val powerManager = context.getSystemService<PowerManager>()
-                wakeLock =
-                    powerManager?.newWakeLock(
-                        PowerManager.PARTIAL_WAKE_LOCK,
-                        "AuraMusic:ListenTogether",
-                    )
+            synchronized(wakeLockLock) {
+                if (wakeLock == null) {
+                    val powerManager = context.getSystemService<PowerManager>()
+                    wakeLock =
+                        powerManager?.newWakeLock(
+                            PowerManager.PARTIAL_WAKE_LOCK,
+                            "AuraMusic:ListenTogether",
+                        )
+                }
+                // Always release before acquiring so that the timeout is reset on each call.
+                // This is safe because the ping job calls acquireWakeLock() every PING_INTERVAL_MS
+                // (25 s), ensuring the lock is refreshed well before the 10-minute window elapses.
+                // Without the release-and-reacquire pattern the first acquire() sets the countdown
+                // and subsequent calls while isHeld is true are no-ops, so the lock would still
+                // expire after 10 minutes of continuous screen-off sessions.
+                if (wakeLock?.isHeld == true) {
+                    wakeLock?.release()
+                }
+                wakeLock?.acquire(10 * 60 * 1000L)
             }
-            // Always release before acquiring so that the timeout is reset on each call.
-            // This is safe because the ping job calls acquireWakeLock() every PING_INTERVAL_MS
-            // (25 s), ensuring the lock is refreshed well before the 10-minute window elapses.
-            // Without the release-and-reacquire pattern the first acquire() sets the countdown
-            // and subsequent calls while isHeld is true are no-ops, so the lock would still
-            // expire after 10 minutes of continuous screen-off sessions.
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-            }
-            wakeLock?.acquire(10 * 60 * 1000L)
             log(LogLevel.DEBUG, "Wake lock acquired")
         }
 
         private fun releaseWakeLock() {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-                log(LogLevel.DEBUG, "Wake lock released")
+            synchronized(wakeLockLock) {
+                if (wakeLock?.isHeld == true) {
+                    wakeLock?.release()
+                }
             }
+            log(LogLevel.DEBUG, "Wake lock released")
         }
 
         private fun ensureNotificationChannel() {

@@ -136,6 +136,8 @@ class PlayerConnection(
             Triple(Player.STATE_IDLE, false, false)
         }
 
+    private var readinessCollectorJob: kotlinx.coroutines.Job? = null
+
     init {
         Timber.tag(TAG).d("PlayerConnection init: playerReady=${playerReadinessFlow.value}")
 
@@ -151,7 +153,7 @@ class PlayerConnection(
             )
 
         // Track service readiness changes in background.
-        scope.launch {
+        readinessCollectorJob = scope.launch {
             playerReadinessFlow.collect { ready ->
                 isPlayerInitialized.value = ready
                 if (ready) {
@@ -222,9 +224,10 @@ class PlayerConnection(
     var onSkipNext: (() -> Unit)? = null
 
     private var attachedPlayer: Player? = null
+    private var playerFlowCollectorJob: kotlinx.coroutines.Job? = null
 
     init {
-        scope.launch {
+        playerFlowCollectorJob = scope.launch {
             service.playerFlow.collect { newPlayer ->
                 if (newPlayer != null && newPlayer != attachedPlayer) {
                     updateAttachedPlayer(newPlayer)
@@ -695,6 +698,10 @@ class PlayerConnection(
 
     fun dispose() {
         try {
+            readinessCollectorJob?.cancel()
+            readinessCollectorJob = null
+            playerFlowCollectorJob?.cancel()
+            playerFlowCollectorJob = null
             videoPlayerManager.release()
             attachedPlayer?.removeListener(this)
             attachedPlayer = null

@@ -131,6 +131,7 @@ class VideoPlayerManager(
     }
 
     private fun completeSongToVideoHandoff() {
+        if (!isPlaybackActive) return
         val video = _videoPlayer.value ?: return
         if (video.volume >= 1f) return
         val mainPlayer = playerProvider()
@@ -783,14 +784,18 @@ class VideoPlayerManager(
                             setupExoPlayerWithStream(streamData, currentPos, isPlaying)
                         } else {
                             Timber.tag(TAG).w("No video stream returned for $mediaId")
+                            playerProvider()?.volume = 1f
                             _isVideoLoading.value = false
                             _isVideoAvailable.value = false
                             _videoError.value = "Video not available"
                         }
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.tag(TAG).e(e, "Error loading video stream for $mediaId")
                     withContext(Dispatchers.Main) {
+                        playerProvider()?.volume = 1f
                         _isVideoLoading.value = false
                         _videoError.value = e.message ?: "Failed to load video"
                     }

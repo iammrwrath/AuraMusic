@@ -349,9 +349,16 @@ interface DatabaseDao {
             }
         }
 
+        val alreadyDescending =
+            sortType == ArtistSongSortType.PLAY_TIME && fromTimeStamp != null && toTimeStamp != null
+
         return songsFlow.map { songs ->
             val limitedSongs = if (limit > 0) songs.take(limit) else songs
-            limitedSongs.reversed(descending)
+            if (alreadyDescending) {
+                limitedSongs.reversed(!descending)
+            } else {
+                limitedSongs.reversed(descending)
+            }
         }
     }
 

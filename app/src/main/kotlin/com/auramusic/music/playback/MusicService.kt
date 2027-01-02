@@ -652,7 +652,7 @@ class MusicService :
     private val recoveringSongs = Collections.synchronizedSet(mutableSetOf<String>())
 
     // Flag to bypass cache when quality changes - forces fresh stream fetch
-    private val bypassCacheForQualityChange = mutableSetOf<String>()
+    private val bypassCacheForQualityChange = Collections.synchronizedSet(mutableSetOf<String>())
 
     private var currentMediaIdRetryCount = mutableMapOf<String, Int>()
     private val MAX_RETRY_PER_SONG = 3
@@ -3620,6 +3620,8 @@ class MusicService :
                         Timber.tag(TAG).w("Invalid media item index during AudioTrack recovery")
                         handleFinalFailure()
                     }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.tag(TAG).e(e, "Error during AudioTrack error recovery")
                     handleFinalFailure()

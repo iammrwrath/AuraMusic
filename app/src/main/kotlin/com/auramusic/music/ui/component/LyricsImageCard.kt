@@ -185,27 +185,29 @@ fun LyricsImageCard(
     
     if (backgroundStyle == LyricsBackgroundStyle.GRADIENT) {
         LaunchedEffect(mediaMetadata.thumbnailUrl) {
-            withContext(Dispatchers.IO) {
+            val computedBrush = withContext(Dispatchers.IO) {
                 try {
-                    val loader = ImageLoader(context)
+                    val loader = coil3.SingletonImageLoader.get(context)
                     val req = ImageRequest.Builder(context).data(mediaMetadata.thumbnailUrl).allowHardware(false).build()
                     val result = loader.execute(req)
                     val bmp = result.image?.toBitmap()
                     if (bmp != null) {
                         val palette = Palette.from(bmp).generate()
                         val vibrant = palette.getVibrantColor(defaultBgColor.toArgb())
-                        val muted = palette.getMutedColor(defaultBgColor.toArgb())
                         val darkVibrant = palette.getDarkVibrantColor(defaultBgColor.toArgb())
-                        
-                        val color1 = Color(vibrant)
-                        val color2 = Color(darkVibrant)
-                        
-                        gradientBrush = Brush.linearGradient(
-                            colors = listOf(color1, color2),
+                        Brush.linearGradient(
+                            colors = listOf(Color(vibrant), Color(darkVibrant)),
                             tileMode = TileMode.Clamp
                         )
-                    }
-                } catch (_: Exception) {}
+                    } else null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (computedBrush != null) {
+                gradientBrush = computedBrush
             }
         }
     }

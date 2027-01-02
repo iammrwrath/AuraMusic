@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -89,6 +90,8 @@ class WrappedAudioService(
                     player?.play()
                     player?.volume = if (_isMuted.value) 0f else 1f
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.tag("WrappedAudioService").e(e, "Error during playback preparation")
             }
@@ -122,6 +125,8 @@ class WrappedAudioService(
             } else {
                 streamUrl.toUri()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag("WrappedAudio").e(e, "Failed to resolve URL for $songId. Using fallback.")
             fallbackUri
@@ -138,6 +143,7 @@ class WrappedAudioService(
 
     fun release() {
         playbackJob?.cancel()
+        scope.cancel()
         player?.release()
         player = null
         Timber.tag("WrappedAudioService").d("Player released.")

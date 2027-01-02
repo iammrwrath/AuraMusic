@@ -91,7 +91,7 @@ object ComposeToImage {
             var coverArtBitmap: Bitmap? = null
             if (coverArtUrl != null) {
                 try {
-                    val imageLoader = ImageLoader(context)
+                    val imageLoader = coil3.SingletonImageLoader.get(context)
                     val request =
                         ImageRequest
                             .Builder(context)
@@ -101,6 +101,8 @@ object ComposeToImage {
                             .build()
                     val result = imageLoader.execute(request)
                     coverArtBitmap = result.image?.toBitmap()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (_: Exception) {
                 }
             }

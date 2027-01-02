@@ -58,8 +58,12 @@ fun WavySlider(
         Stroke(width = strokeWidthPx, cap = StrokeCap.Round) 
     }
     
-    val normalizedValue = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start))
-        .coerceIn(0f, 1f)
+    val span = valueRange.endInclusive - valueRange.start
+    val normalizedValue = if (span > 0f) {
+        ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
     
     var isDragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(normalizedValue) }

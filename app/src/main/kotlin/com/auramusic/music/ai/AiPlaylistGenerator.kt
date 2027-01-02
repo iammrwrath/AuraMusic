@@ -118,6 +118,8 @@ object AiPlaylistGenerator {
             } else {
                 Result.success(resolved)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.tag("AiPlaylistGenerator").e(e, "Failed to generate AI playlist")
             Result.failure(e)

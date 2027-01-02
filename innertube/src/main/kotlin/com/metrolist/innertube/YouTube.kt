@@ -520,7 +520,7 @@ object YouTube {
             val minutes = totalMs / 60_000
             val seconds = (totalMs % 60_000) / 1000
             val centis = (totalMs % 1000) / 10
-            String.format("[%02d:%02d.%02d]%s", minutes, seconds, centis, cue.text.replace("\n", " "))
+            String.format(java.util.Locale.US, "[%02d:%02d.%02d]%s", minutes, seconds, centis, cue.text.replace("\n", " "))
         }
     }
 

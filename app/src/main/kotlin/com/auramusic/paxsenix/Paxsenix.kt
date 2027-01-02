@@ -126,12 +126,14 @@ object Paxsenix {
         val token = tokenManager.getToken()
         return@runCatching searchWithToken(token, query)
     }.getOrElse { e ->
+        if (e is kotlinx.coroutines.CancellationException) throw e
         if (e is ClientRequestException && e.response.status.value == 401) {
             tokenManager.clearToken()
             return@getOrElse runCatching {
                 val newToken = tokenManager.getToken()
                 searchWithToken(newToken, query)
             }.getOrElse { e2 ->
+                if (e2 is kotlinx.coroutines.CancellationException) throw e2
                 Timber.e(e2, "Search retry error: ${e2.message}")
                 emptyList()
             }

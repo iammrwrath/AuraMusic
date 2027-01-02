@@ -787,8 +787,8 @@ fun AlbumListItem(
         val database = LocalDatabase.current
 
         val songs by produceState<List<Song>>(initialValue = emptyList(), album.id) {
-            withContext(Dispatchers.IO) {
-                value = database.albumSongs(album.id).first()
+            value = withContext(Dispatchers.IO) {
+                database.albumSongs(album.id).first()
             }
         }
 
@@ -858,8 +858,8 @@ fun AlbumGridItem(
         val database = LocalDatabase.current
 
         val songs by produceState<List<Song>>(initialValue = emptyList(), album.id) {
-            withContext(Dispatchers.IO) {
-                value = database.albumSongs(album.id).first()
+            value = withContext(Dispatchers.IO) {
+                database.albumSongs(album.id).first()
             }
         }
 
@@ -951,8 +951,8 @@ fun PlaylistListItem(
         val database = LocalDatabase.current
 
         val songs by produceState<List<Song>>(initialValue = emptyList(), playlist.id) {
-            withContext(Dispatchers.IO) {
-                value = database.playlistSongs(playlist.id).first().map { it.song }
+            value = withContext(Dispatchers.IO) {
+                database.playlistSongs(playlist.id).first().map { it.song }
             }
         }
 
@@ -1032,8 +1032,8 @@ fun PlaylistGridItem(
         val database = LocalDatabase.current
 
         val songs by produceState<List<Song>>(initialValue = emptyList(), playlist.id) {
-            withContext(Dispatchers.IO) {
-                value = database.playlistSongs(playlist.id).first().map { it.song }
+            value = withContext(Dispatchers.IO) {
+                database.playlistSongs(playlist.id).first().map { it.song }
             }
         }
 

@@ -107,41 +107,6 @@ fun DesktopNowPlayingOverlay(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (lyrics.isNotEmpty()) {
-                val activeLineIndex = lyrics.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 520.dp)
-                        .height(140.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    itemsIndexed(lyrics) { idx, line ->
-                        val isCurrent = idx == activeLineIndex
-                        Text(
-                            text = line.text,
-                            style = if (isCurrent) {
-                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                            },
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.weight(1f))
 
             Box(

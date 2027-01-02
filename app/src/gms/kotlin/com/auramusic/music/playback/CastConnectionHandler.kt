@@ -314,7 +314,9 @@ class CastConnectionHandler(
     }
 
     private suspend fun resolvedMediaItem(index: Int): MediaItem? {
-        val item = musicService.player.getMediaItemAt(index)
+        val player = musicService.player
+        if (index !in 0 until player.mediaItemCount) return null
+        val item = player.getMediaItemAt(index)
         val metadata = item.metadata ?: return null
         val streamUrl = musicService.getStreamUrl(metadata.id) ?: return null
         val castMetadata =

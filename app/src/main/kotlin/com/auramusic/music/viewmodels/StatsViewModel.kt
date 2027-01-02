@@ -202,6 +202,8 @@ constructor(
                 database.transferSongStats(fromSongId, toSongId)
                 syncMostPlaylistsIfNeeded(force = true)
                 onDone?.invoke()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 reportException(t)
             }

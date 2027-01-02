@@ -63,13 +63,17 @@ object ExternalPlaylistImporter {
 
             tracks.forEachIndexed { idx, (title, artist) ->
                 val query = if (artist.isNotBlank()) "$title $artist" else title
-                val found = runCatching {
+                val found = try {
                     YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
                         .getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
                         ?.firstOrNull()
-                }.getOrNull()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
 
                 if (found != null) {
                     if (seenIds.add(found.id)) {
@@ -93,7 +97,7 @@ object ExternalPlaylistImporter {
                 bookmarkedAt = LocalDateTime.now(),
                 isEditable = true,
             )
-            database.transaction {
+            database.withTransaction {
                 insert(playlistEntity)
                 matchedSongs.forEachIndexed { pos, song ->
                     insert(song.toMediaMetadata())
@@ -115,6 +119,8 @@ object ExternalPlaylistImporter {
                     duplicatesSkipped = duplicatesSkipped,
                 ),
             )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

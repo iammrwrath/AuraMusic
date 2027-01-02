@@ -78,8 +78,12 @@ object AuraConnectClient {
                 connectTimeout = 4_000
                 readTimeout = 4_000
             }
-            conn.responseCode
-            conn.disconnect()
+            try {
+                conn.responseCode
+                Unit
+            } finally {
+                conn.disconnect()
+            }
         }
     }
 
@@ -109,9 +113,12 @@ object AuraConnectClient {
                 readTimeout = 5_000
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
             }
-            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            conn.disconnect()
+            val code = try {
+                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+            } finally {
+                conn.disconnect()
+            }
             if (code !in 200..299) error("Desktop handoff failed with HTTP $code")
         }
     }

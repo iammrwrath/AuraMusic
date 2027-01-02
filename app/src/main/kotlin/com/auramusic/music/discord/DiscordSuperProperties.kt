@@ -48,28 +48,25 @@ object DiscordSuperProperties {
     }
 
     val superProperties: JSONObject
-        get() {
-            if (_superProperties == null) {
-                _superProperties = buildSuperProperties()
-            }
-            return _superProperties!!
+        get() = _superProperties ?: synchronized(this) {
+            _superProperties ?: buildSuperProperties().also { _superProperties = it }
         }
 
     @Volatile
     private var _base64: String? = null
 
     val base64: String
-        get() {
-            if (_base64 == null) {
-                _base64 = Base64.encodeToString(
-                    superProperties.toString().toByteArray(),
-                    Base64.NO_WRAP,
-                )
-                Timber.tag(TAG).d("superProperties: base64 encoded (length=%d)", _base64!!.length)
+        get() = _base64 ?: synchronized(this) {
+            _base64 ?: Base64.encodeToString(
+                superProperties.toString().toByteArray(),
+                Base64.NO_WRAP,
+            ).also {
+                _base64 = it
+                Timber.tag(TAG).d("superProperties: base64 encoded (length=%d)", it.length)
             }
-            return _base64!!
         }
 
+    @Synchronized
     fun reset() {
         _superProperties = null
         _base64 = null

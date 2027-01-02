@@ -90,13 +90,18 @@ fun SearchScreen(
     val isPlaying = playbackState == DesktopPlaybackState.PLAYING
     val userData by DesktopStorage.userData.collectAsState()
 
+    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun performSearch(filterOverride: String = selectedFilter) {
         if (query.isBlank()) return
-        coroutineScope.launch {
+        searchJob?.cancel()
+        searchJob = coroutineScope.launch {
             isSearching = true
             searchError = null
             try {
                 results = YouTubeDesktopClient.search(query, filterOverride)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 results = emptyList()
                 searchError = e.message ?: com.auramusic.music.desktop.ui.strings.DesktopStrings.SEARCH_ERROR
@@ -107,7 +112,7 @@ fun SearchScreen(
     }
 
     LaunchedEffect(initialQuery) {
-        if (initialQuery.isNotBlank() && initialQuery != query) {
+        if (initialQuery.isNotBlank()) {
             query = initialQuery
             performSearch()
         }

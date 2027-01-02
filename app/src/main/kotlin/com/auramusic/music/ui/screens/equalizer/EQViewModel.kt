@@ -129,6 +129,8 @@ class EQViewModel @Inject constructor(
 
                 _state.update { it.copy(importStatus = "Successfully imported $profileName") }
                 onSuccess()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 onError(Exception("Failed to import EQ profile: ${e.message}"))
             }

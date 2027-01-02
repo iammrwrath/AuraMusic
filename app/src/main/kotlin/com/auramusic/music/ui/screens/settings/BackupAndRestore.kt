@@ -293,13 +293,15 @@ fun BackupAndRestore(
                                     csvRecentLogs.addAll(logs)
                                 },
                             )
-                        importedSongs.clear()
-                        importedSongs.addAll(result)
-                        if (result.isNotEmpty()) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            importedSongs.clear()
+                            importedSongs.addAll(result)
                             showCsvImportProgress = false
                             csvImportProgress = 0
                             csvRecentLogs.clear()
-                            showChoosePlaylistDialogOnline = true
+                            if (result.isNotEmpty()) {
+                                showChoosePlaylistDialogOnline = true
+                            }
                         }
                     }
                 }

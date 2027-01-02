@@ -75,8 +75,9 @@ fun DesktopLyricsPanel(
             -1
         }
 
-        LaunchedEffect(activeIndex) {
-            if (activeIndex >= 0 && lyrics.isNotEmpty()) {
+        val lyricsAutoScroll = com.auramusic.music.desktop.data.DesktopStorage.userData.collectAsState().value.settings.lyricsAutoScroll
+        LaunchedEffect(activeIndex, lyrics, lyricsAutoScroll) {
+            if (lyricsAutoScroll && activeIndex >= 0 && lyrics.isNotEmpty()) {
                 val scrollTarget = (activeIndex - 2).coerceAtLeast(0)
                 listState.animateScrollToItem(scrollTarget)
             }

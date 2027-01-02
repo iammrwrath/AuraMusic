@@ -121,7 +121,7 @@ class AccountSettingsViewModel @Inject constructor(
             withContext(Dispatchers.Main) {
                 val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                context.startActivity(intent)
+                intent?.let { context.startActivity(it) }
                 Runtime.getRuntime().exit(0)
             }
         }

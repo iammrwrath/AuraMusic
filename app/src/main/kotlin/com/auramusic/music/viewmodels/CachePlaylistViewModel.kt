@@ -21,6 +21,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -75,17 +76,19 @@ class CachePlaylistViewModel
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
         fun removeSongFromCache(songId: String) {
-            playerCache.removeResource(songId)
+            viewModelScope.launch(Dispatchers.IO) {
+                playerCache.removeResource(songId)
 
-            // Dropping the bytes does not touch the database, so nothing would invalidate
-            // cachePlaylistSongs() and the song would linger in the list until the screen is
-            // re-entered. Re-check this one song against the same rules and clear its flag here.
-            database.query {
-                val song = getSongByIdBlocking(songId) ?: return@query
-                val partition = partitionCachedSongs(listOf(song)) { id, contentLength ->
-                    playerCache.isCached(id, 0, contentLength)
+                // Dropping the bytes does not touch the database, so nothing would invalidate
+                // cachePlaylistSongs() and the song would linger in the list until the screen is
+                // re-entered. Re-check this one song against the same rules and clear its flag here.
+                database.query {
+                    val song = getSongByIdBlocking(songId) ?: return@query
+                    val partition = partitionCachedSongs(listOf(song)) { id, contentLength ->
+                        playerCache.isCached(id, 0, contentLength)
+                    }
+                    partition.stale.forEach { update(it.song.copy(dateDownload = null)) }
                 }
-                partition.stale.forEach { update(it.song.copy(dateDownload = null)) }
             }
         }
     }

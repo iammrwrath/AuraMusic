@@ -1909,9 +1909,9 @@ fun OriginalLyrics(
 
             LaunchedEffect(coverUrl) {
                 if (coverUrl != null) {
-                    withContext(Dispatchers.IO) {
+                    val extracted = withContext(Dispatchers.IO) {
                         try {
-                            val loader = ImageLoader(context)
+                            val loader = coil3.SingletonImageLoader.get(context)
                             val req =
                                 ImageRequest
                                     .Builder(context)
@@ -1923,19 +1923,24 @@ fun OriginalLyrics(
                             if (bmp != null) {
                                 val palette = Palette.from(bmp).generate()
                                 val swatches = palette.swatches.sortedByDescending { it.population }
-                                val colors =
-                                    swatches
-                                        .map { Color(it.rgb) }
-                                        .filter { color ->
-                                            val hsv = FloatArray(3)
-                                            android.graphics.Color.colorToHSV(color.toArgb(), hsv)
-                                            hsv[1] > 0.2f
-                                        }
-                                paletteColors.clear()
-                                paletteColors.addAll(colors.take(5))
-                            }
+                                swatches
+                                    .map { Color(it.rgb) }
+                                    .filter { color ->
+                                        val hsv = FloatArray(3)
+                                        android.graphics.Color.colorToHSV(color.toArgb(), hsv)
+                                        hsv[1] > 0.2f
+                                    }
+                                    .take(5)
+                            } else null
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
                         } catch (_: Exception) {
+                            null
                         }
+                    }
+                    if (extracted != null) {
+                        paletteColors.clear()
+                        paletteColors.addAll(extracted)
                     }
                 }
             }

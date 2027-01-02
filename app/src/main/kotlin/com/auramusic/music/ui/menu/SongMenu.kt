@@ -690,9 +690,6 @@ fun SongMenu(
             },
             onAudioVideoSwitchClick = {
                 playerConnection.videoPlayerManager.setVideoMode(!isVideoMode)
-                if (!isGuest) {
-                    playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
-                }
                 onDismiss()
             },
             onVolumeNormalizationClick = {

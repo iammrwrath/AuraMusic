@@ -801,7 +801,7 @@ constructor(
                     }
                 }
 
-            database.transaction {
+            database.withTransaction {
                 onlineResults.forEach { songItem ->
                     try {
                         insert(songItem.toMediaMetadata())
