@@ -5751,7 +5751,7 @@ class MusicService :
 
                             if (effectiveApiKey.isNotBlank()) {
                                 val openRouterBaseUrl = dataStore.get(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
-                                val openRouterModel = dataStore.get(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
+                                val openRouterModel = dataStore.get(OpenRouterModelKey, "google/gemini-3.5-flash-lite")
                                 val deeplFormality = dataStore.get(DeeplFormalityKey, "default")
                                 val aiSystemPrompt = dataStore.get(AiSystemPromptKey, "")
 

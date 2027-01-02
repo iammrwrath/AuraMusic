@@ -15,12 +15,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-DEFAULT_MODEL = "gemini-4-hydrogen"
+DEFAULT_MODEL = "gemini-pro-latest"
 FALLBACK_MODELS = [
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash-lite",
+    "gemini-pro-latest",
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
 ]
 ALLOWED_SOURCE_RE = re.compile(r"^(app|innertube)/src/main/.*\.(kt|java)$")
 MAX_FILE_CHARS = 300_000
