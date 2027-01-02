@@ -67,7 +67,7 @@ fun AiSettings(navController: NavController) {
     var aiProvider by rememberPreference(AiProviderKey, "OpenRouter")
     var openRouterApiKey by rememberPreference(OpenRouterApiKey, "")
     var openRouterBaseUrl by rememberPreference(OpenRouterBaseUrlKey, "https://openrouter.ai/api/v1/chat/completions")
-    var openRouterModel by rememberPreference(OpenRouterModelKey, "google/gemini-2.5-flash-lite")
+    var openRouterModel by rememberPreference(OpenRouterModelKey, "google/gemini-3.5-flash-lite")
     var translateLanguage by rememberPreference(TranslateLanguageKey, "en")
     var translateMode by rememberPreference(TranslateModeKey, "Literal")
     var deeplApiKey by rememberPreference(DeeplApiKey, "")
@@ -104,15 +104,14 @@ fun AiSettings(navController: NavController) {
         mapOf(
             "OpenRouter" to
                 listOf(
-                    "google/gemini-2.5-flash-lite",
-                    "google/gemini-2.5-flash",
+                    "google/gemini-3.5-flash-lite",
+                    "google/gemini-3.8-flash",
                     "x-ai/grok-4.1-fast",
                     "deepseek/deepseek-v3.1-terminus:exacto",
                     "openai/gpt-4o-mini",
                     "meta-llama/llama-4-scout",
                     "openai/gpt-5-nano",
                     "openai/gpt-oss-120b",
-                    "google/gemini-3-flash-preview",
                 ),
             "OpenAI" to
                 listOf(
@@ -129,10 +128,9 @@ fun AiSettings(navController: NavController) {
             "Gemini" to
                 listOf(
                     "gemini-flash-lite-latest",
-                    "gemini-2.5-flash-lite",
+                    "gemini-3.5-flash-lite",
                     "gemini-flash-latest",
-                    "gemini-2.5-flash",
-                    "gemini-3-flash-preview",
+                    "gemini-3.8-flash",
                 ),
             "Perplexity" to
                 listOf(

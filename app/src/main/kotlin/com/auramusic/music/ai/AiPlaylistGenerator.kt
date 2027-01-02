@@ -69,7 +69,7 @@ object AiPlaylistGenerator {
         try {
             val requestBody = json.encodeToString(
                 ChatRequest(
-                    model = model.ifBlank { "google/gemini-2.5-flash-lite" },
+                    model = model.ifBlank { "google/gemini-3.5-flash-lite" },
                     messages = listOf(
                         ChatMessage(role = "system", content = systemPrompt),
                         ChatMessage(role = "user", content = prompt),
